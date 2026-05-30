@@ -1,0 +1,8 @@
+node_modules/
+.env
+.ncm_cookie
+cache/tts/*.mp3
+*.db
+logs/*.log
+.DS_Store
+.claude/

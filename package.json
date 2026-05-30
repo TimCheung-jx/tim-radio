@@ -1,0 +1,26 @@
+{
+  "name": "tim",
+  "version": "1.0.0",
+  "description": "Tim — 个人 AI 电台",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "ncm": "node ncm-server/app.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.2",
+    "better-sqlite3": "^12.10.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "NeteaseCloudMusicApi": "^4.31.0",
+    "node-schedule": "^2.1.1",
+    "node-ssdp": "^4.0.1",
+    "undici": "^8.3.0",
+    "upnp-mediarenderer-client": "^1.3.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  }
+}
