@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tender Night Radio — Aurora</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --cream:#f6eee2;--cream2:rgba(246,238,226,.72);--muted:rgba(246,238,226,.52);--dim:rgba(246,238,226,.3);
+    --line:rgba(246,238,226,.11);--line2:rgba(246,238,226,.2);
+    --amber:#e2a45f;--ember:#c96a3c;--ink:#0a0b0e;
+    --sans:"Avenir Next","Helvetica Neue","PingFang SC",sans-serif;
+    --mono:"SF Mono",Menlo,Consolas,monospace;
+  }
+  html,body{width:100%;height:100%;overflow:hidden}
+  body{background:var(--ink);color:var(--cream);font-family:var(--sans);-webkit-font-smoothing:antialiased;position:relative}
+  .bg{position:fixed;inset:-12%;background:url("../assets/fuji.jpg") center 30%/cover no-repeat;filter:blur(90px) saturate(1.55) brightness(.6);opacity:.82;z-index:0;transform:scale(1.05)}
+  .veil{position:fixed;inset:0;z-index:1;background:
+    radial-gradient(80% 60% at 20% 18%,rgba(226,164,95,.14),transparent 60%),
+    radial-gradient(70% 60% at 80% 80%,rgba(87,58,92,.18),transparent 65%),
+    linear-gradient(180deg,rgba(6,7,9,.55) 0%,rgba(6,7,9,.25) 35%,rgba(6,7,9,.82) 100%)}
+  .grain{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.04;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E")}
+  .page{position:relative;z-index:3;height:100vh;display:flex;flex-direction:column;padding:0 64px}
+
+  /* header */
+  .top{height:66px;flex:0 0 66px;display:flex;align-items:center;gap:26px;border-bottom:1px solid var(--line)}
+  .brand{font-size:13px;font-weight:500;letter-spacing:.42em;white-space:nowrap}
+  .brand b{color:var(--amber);font-weight:500;margin-left:12px;letter-spacing:.2em}
+  .live{display:flex;align-items:center;gap:8px;font:400 8.5px/1 var(--mono);letter-spacing:.24em;color:var(--amber);text-transform:uppercase}
+  .live i{width:5px;height:5px;border-radius:50%;background:var(--ember);box-shadow:0 0 10px var(--ember);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}
+  .top .grow{flex:1}
+  .tmeta{display:flex;align-items:center;gap:24px;font:400 8.5px/1 var(--mono);letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+  .tmeta b{color:var(--cream2);font-weight:400}
+  .clock{font-size:15px;letter-spacing:.1em;color:var(--cream)}
+
+  /* timeline */
+  .timeline{height:74px;flex:0 0 74px;position:relative;border-bottom:1px solid rgba(246,238,226,.06)}
+  .tl-line{position:absolute;left:0;right:0;top:40px;height:1px;background:var(--line)}
+  .tl-line i{position:absolute;left:0;top:0;height:1px;background:linear-gradient(90deg,rgba(226,164,95,.35),var(--amber));box-shadow:0 0 12px rgba(226,164,95,.35)}
+  .tl-node{position:absolute;top:0;transform:translateX(-50%);text-align:center;width:150px}
+  .tl-node.first{transform:none;text-align:left}
+  .tl-node.last{transform:translateX(-100%);text-align:right}
+  .tl-node time{font:400 8.5px/1 var(--mono);letter-spacing:.14em;color:var(--muted);display:block}
+  .tl-node .nm{font-size:10.5px;color:var(--cream2);margin-top:12px;display:block;letter-spacing:.04em}
+  .tl-node .dot{position:absolute;top:37px;left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ink);border:1px solid var(--line2)}
+  .tl-node.first .dot{left:0;margin-left:0}
+  .tl-node.last .dot{left:auto;right:0;margin:0}
+  .tl-node.now .dot{background:var(--amber);border-color:var(--amber);box-shadow:0 0 14px rgba(226,164,95,.8)}
+  .tl-node.now time{color:var(--amber)}
+  .tl-node.now .nm{color:var(--cream)}
+  .nowtag{position:absolute;top:3px;transform:translateX(-50%);font:400 8px/1 var(--mono);letter-spacing:.16em;color:var(--ink);background:var(--amber);padding:4px 7px;white-space:nowrap}
+
+  /* stage */
+  .stage{flex:1;min-height:0;display:grid;grid-template-columns:440px minmax(0,1fr) 286px;gap:50px;align-items:center}
+  .art{position:relative;width:440px}
+  .cover{position:relative;width:440px;height:440px;box-shadow:0 44px 110px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.09);overflow:hidden}
+  .cover img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(1.02) contrast(1.02)}
+  .cover::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.08),transparent 40%,rgba(0,0,0,.18));pointer-events:none}
+  .reflect{position:absolute;left:0;top:100%;width:100%;height:90px;overflow:hidden;opacity:.16;filter:blur(2px);transform:scaleY(-1);mask-image:linear-gradient(180deg,rgba(0,0,0,.8),transparent 78%);-webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.8),transparent 78%)}
+  .reflect img{width:100%;height:440px;object-fit:cover;display:block}
+  .artcap{position:absolute;left:0;top:-26px;display:flex;gap:14px;font:400 8px/1 var(--mono);letter-spacing:.2em;color:var(--dim);text-transform:uppercase}
+  .artcap b{color:var(--cream2);font-weight:400}
+
+  .info{min-width:0;max-width:720px}
+  .eyebrow{font:400 8.5px/1 var(--mono);letter-spacing:.32em;color:var(--amber);text-transform:uppercase;display:flex;align-items:center;gap:14px}
+  .eyebrow::after{content:"";width:64px;height:1px;background:linear-gradient(90deg,var(--amber),transparent)}
+  h1{font-size:88px;line-height:1.02;font-weight:300;letter-spacing:.03em;margin:14px 0 12px;color:var(--cream);text-shadow:0 10px 50px rgba(0,0,0,.4)}
+  .artist{font-size:15px;letter-spacing:.05em;color:var(--cream2)}
+  .artist em{font-style:normal;color:var(--muted);font-size:11px;margin-left:10px;letter-spacing:.06em}
+  .dj{margin-top:24px;font-size:12.5px;line-height:1.95;color:var(--cream2);max-width:470px;letter-spacing:.02em}
+  .dj b{color:var(--cream);font-weight:500}
+  .dj .by{display:block;margin-top:10px;font:400 8px/1 var(--mono);letter-spacing:.22em;color:var(--dim);text-transform:uppercase}
+
+  .progress{margin-top:26px;max-width:470px}
+  .bar{height:1px;background:rgba(246,238,226,.16);position:relative}
+  .bar i{position:absolute;left:0;top:0;height:1px;width:43%;background:linear-gradient(90deg,rgba(226,164,95,.2),var(--amber))}
+  .bar i::after{content:"";position:absolute;right:-3px;top:-2.5px;width:6px;height:6px;border-radius:50%;background:var(--amber);box-shadow:0 0 12px rgba(226,164,95,.9)}
+  .times{display:flex;justify-content:space-between;margin-top:8px;font:400 8.5px/1 var(--mono);letter-spacing:.14em;color:var(--muted)}
+  .times b{color:var(--cream2);font-weight:400}
+
+  .transport{display:flex;align-items:center;gap:14px;margin-top:22px}
+  .cbtn{width:46px;height:46px;border-radius:50%;border:1px solid var(--line2);background:transparent;color:var(--cream);display:grid;place-items:center;cursor:pointer;transition:.2s}
+  .cbtn:hover{border-color:var(--amber);color:var(--amber)}
+  .cbtn svg{width:12px;height:12px;fill:currentColor}
+  .cbtn.play{width:66px;height:66px;background:var(--amber);border-color:var(--amber);color:#1a1108;box-shadow:0 14px 44px rgba(226,164,95,.28)}
+  .cbtn.play:hover{background:#f0ba7c;border-color:#f0ba7c;color:#1a1108}
+  .cbtn.play svg{width:16px;height:16px}
+  .tts{display:flex;align-items:center;gap:9px;margin-left:14px;font:400 8.5px/1 var(--mono);letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .sw{width:26px;height:13px;border-radius:8px;background:rgba(246,238,226,.14);position:relative}
+  .sw::after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--cream2)}
+  .sw.on{background:rgba(226,164,95,.28)}
+  .sw.on::after{left:15px;background:var(--amber)}
+
+  .moods{display:flex;gap:7px;margin-top:26px;flex-wrap:wrap}
+  .mood{padding:7px 13px;border:1px solid var(--line);border-radius:20px;font-size:9px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;cursor:pointer;transition:.2s}
+  .mood.on{border-color:rgba(226,164,95,.55);color:var(--amber);background:rgba(226,164,95,.07)}
+
+
+  .lyrics{border-left:1px solid var(--line);padding-left:26px;padding-top:92px;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-start;position:relative}
+  .lyr-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+  .lyr-head h2{font:400 8.5px/1 var(--mono);letter-spacing:.26em;color:var(--muted);text-transform:uppercase}
+  .lyr-head span{font:400 7.5px/1 var(--mono);letter-spacing:.14em;color:var(--amber);text-transform:uppercase}
+  .lyr-lines{mask-image:linear-gradient(180deg,transparent,#000 10%,#000 86%,transparent);-webkit-mask-image:linear-gradient(180deg,transparent,#000 10%,#000 86%,transparent)}
+  .lyr{font-size:12px;line-height:2.5;color:rgba(246,238,226,.4);letter-spacing:.05em;transition:.2s}
+  .lyr.cur{font-size:15px;line-height:2.1;color:var(--cream);font-weight:400;padding:8px 0 8px 14px;border-left:2px solid var(--amber);margin:4px 0 4px -16px;text-shadow:0 0 30px rgba(226,164,95,.25)}
+  .lyr-foot{margin-top:16px;display:flex;gap:16px;font:400 7.5px/1 var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+  .lyr-foot b{color:var(--cream2);font-weight:400}
+
+  /* filmstrip */
+  .strip{flex:0 0 112px;border-top:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
+  .strip-head{display:flex;align-items:baseline;gap:14px;margin-bottom:10px}
+  .strip-head h2{font:400 8.5px/1 var(--mono);letter-spacing:.28em;color:var(--muted);text-transform:uppercase}
+  .strip-head span{font:400 7.5px/1 var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+  .strip-head .more{margin-left:auto;font:400 8px/1 var(--mono);letter-spacing:.16em;color:var(--amber);text-transform:uppercase}
+  .cards{display:flex}
+  .fx{flex:1;display:flex;align-items:center;gap:10px;padding:0 14px;border-left:1px solid var(--line);min-width:0}
+  .fx:first-child{border-left:0;padding-left:0}
+  .fx img{width:42px;height:42px;object-fit:cover;flex:0 0 42px;filter:saturate(.85) brightness(.92);box-shadow:0 8px 20px rgba(0,0,0,.45)}
+  .fx .fn{font-size:11px;color:var(--cream2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fx .fa{font:400 8px/1 var(--mono);color:var(--dim);margin-top:5px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fx:hover .fn{color:var(--cream)}
+
+  /* request */
+  .request{flex:0 0 78px;border-top:1px solid var(--line);display:flex;align-items:center;gap:22px}
+  .rlabel{font:400 8.5px/1 var(--mono);letter-spacing:.24em;color:var(--amber);text-transform:uppercase;white-space:nowrap}
+  .rbox{flex:1;display:flex;align-items:center;height:40px;padding:0 5px 0 16px;border-radius:20px;background:rgba(246,238,226,.055);border:1px solid rgba(246,238,226,.1);max-width:680px}
+  .rbox svg.mic{width:13px;height:13px;stroke:var(--muted);fill:none;stroke-width:1.3;flex:0 0 auto}
+  .rbox input{flex:1;background:none;border:0;outline:0;padding:0 12px;color:var(--cream);font:400 11.5px/1 var(--sans);letter-spacing:.03em}
+  .rbox input::placeholder{color:var(--dim)}
+  .rbox button{width:30px;height:30px;border-radius:50%;border:0;background:var(--amber);color:#1a1108;display:grid;place-items:center;cursor:pointer}
+  .rbox button svg{width:12px;height:12px;stroke:#1a1108;fill:none;stroke-width:1.8}
+  .hint{margin-left:auto;font:400 7.5px/1.7 var(--mono);letter-spacing:.14em;color:var(--dim);text-align:right;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div class="bg"></div><div class="veil"></div><div class="grain"></div>
+
+<div class="page">
+  <header class="top">
+    <div class="brand">TENDER NIGHT RADIO<b>108.0</b></div>
+    <div class="live"><i></i>Live · 直播中</div>
+    <div class="grow"></div>
+    <div class="tmeta">
+      <span>深夜来信 · <b>22:00 — 00:00</b></span>
+      <span>FOSHAN <b>阴 27°C</b></span>
+      <span class="clock">22:14</span>
+    </div>
+  </header>
+
+  <div class="timeline">
+    <div class="tl-line"><i style="width:37%"></i></div>
+    <div class="tl-node first" style="left:0"><time>20:00</time><span class="dot"></span><span class="nm">晚风练习</span></div>
+    <div class="tl-node" style="left:33%"><time>22:00</time><span class="dot"></span><span class="nm">深夜来信</span></div>
+    <div class="tl-node" style="left:66%"><time>00:00</time><span class="dot"></span><span class="nm">静音时刻</span></div>
+    <div class="tl-node last" style="left:100%"><time>02:00</time><span class="dot"></span><span class="nm">晚安</span></div>
+    <div class="nowtag" style="left:37%">22:14 NOW</div>
+  </div>
+
+  <main class="stage">
+    <div class="art">
+      <div class="artcap"><span>SIDE A · 07</span><b>EASON CHAN</b><span>2006</span></div>
+      <div class="cover"><img src="../assets/fuji.jpg" alt="富士山下封面"></div>
+      <div class="reflect"><img src="../assets/fuji.jpg" alt=""></div>
+    </div>
+
+    <div class="info">
+      <div class="eyebrow">Now Playing · 正在播放</div>
+      <h1>富士山下</h1>
+      <div class="artist">陈奕迅 <em>Eason Chan — What's Going On…? · 2006</em></div>
+
+      <p class="dj">外面湿度 84%，云压得很低。今晚从<b>陈奕迅</b>开始——爱一个人像爱一座山，你能看见它，却不能搬走它。接下来，是留给你的时间。<span class="by">DJ · AI DJ — 22:14:08</span></p>
+
+      <div class="progress">
+        <div class="bar"><i></i></div>
+        <div class="times"><b>1:52</b><span>4:19</span></div>
+      </div>
+
+      <div class="transport">
+        <button class="cbtn" aria-label="上一首"><svg viewBox="0 0 14 14"><path d="M12 1v12L3 7z"/><rect x="1" y="1" width="1.6" height="12"/></svg></button>
+        <button class="cbtn play" aria-label="暂停"><svg viewBox="0 0 14 14"><rect x="2" y="1" width="3.2" height="12"/><rect x="8.8" y="1" width="3.2" height="12"/></svg></button>
+        <button class="cbtn" aria-label="下一首"><svg viewBox="0 0 14 14"><path d="M2 1v12l9-6z"/><rect x="11.4" y="1" width="1.6" height="12"/></svg></button>
+        <div class="tts">AI 播报<span class="sw on"></span></div>
+      </div>
+
+      <div class="moods">
+        <span class="mood on">深夜</span><span class="mood">独处</span><span class="mood">怀旧</span><span class="mood">松弛</span><span class="mood">想哭</span><span class="mood">专注</span>
+      </div>
+    </div>
+
+    <aside class="lyrics">
+      <div class="lyr-head"><h2>Lyrics · 歌词</h2><span>跟随</span></div>
+      <div class="lyr-lines">
+        <div class="lyr">拦路雨偏似雪花</div>
+        <div class="lyr">饮泣的你冻吗</div>
+        <div class="lyr">这风褛我给你磨到有襟花</div>
+        <div class="lyr">连调了职也不怕</div>
+        <div class="lyr">怎么始终牵挂</div>
+        <div class="lyr cur">谁能凭爱意要富士山私有</div>
+        <div class="lyr">何不把悲哀感觉假设是来自你虚构</div>
+        <div class="lyr">试管里找不到它染污眼眸</div>
+        <div class="lyr">前尘硬化像石头</div>
+      </div>
+      <div class="lyr-foot"><span><b>粤语</b></span><span>翻译</span><span>00:48 / 04:19</span></div>
+    </aside>
+
+  </main>
+
+  <section class="strip">
+    <div class="strip-head"><h2>Up Next</h2><span>接下来 · 6 tracks / 27 min</span><span class="more">查看队列 →</span></div>
+    <div class="cards">
+      <div class="fx"><img src="../assets/ruyuan.jpg" alt=""><div><div class="fn">如愿</div><div class="fa">王菲 · 4:25</div></div></div>
+      <div class="fx"><img src="../assets/baikal.jpg" alt=""><div><div class="fn">贝加尔湖畔</div><div class="fa">李健 · 4:06</div></div></div>
+      <div class="fx"><img src="../assets/yunyan.jpg" alt=""><div><div class="fn">云烟成雨</div><div class="fa">房东的猫 · 4:01</div></div></div>
+      <div class="fx"><img src="../assets/giorni.jpg" alt=""><div><div class="fn">I Giorni</div><div class="fa">Einaudi · 5:59</div></div></div>
+      <div class="fx"><img src="../assets/nearlight.jpg" alt=""><div><div class="fn">Near Light</div><div class="fa">Ólafur Arnalds · 3:29</div></div></div>
+      <div class="fx"><img src="../assets/sayonara.jpg" alt=""><div><div class="fn">さよならの夏</div><div class="fa">手嶌葵 · 4:57</div></div></div>
+    </div>
+  </section>
+
+  <footer class="request">
+    <div class="rlabel">Talk to DJ</div>
+    <div class="rbox">
+      <svg class="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
+      <input placeholder="告诉我你想听什么，或者今天过得怎么样…">
+      <button aria-label="发送"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+    </div>
+    <div class="hint">SPACE 播放 / 暂停<br>← → 切歌 · / 点歌</div>
+  </footer>
+</div>
+</body>
+</html>

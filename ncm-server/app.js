@@ -15,7 +15,7 @@ app.get('/qr-login', (req, res) => {
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Tim'Radio — 网易云登录</title>
+  <title>Tender Night Radio — 网易云登录</title>
   <style>
     body { background:#0a0a0a; color:#dce8f0; font-family:monospace; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; margin:0; gap:20px; }
     h2 { letter-spacing:0.1em; font-size:16px; }
@@ -92,39 +92,92 @@ app.get('/qr-check', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// 搜索
+// 搜索（cloudsearch + 内存缓存 + 405 重试）
+const searchCache = new Map();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 app.get('/search', async (req, res) => {
+  const { keywords, limit = 10, type = 1 } = req.query;
+  const key = `${keywords}|${limit}|${type}`;
+  const hit = searchCache.get(key);
+  if (hit && Date.now() - hit.t < 10 * 60 * 1000) return res.json(hit.body);
+  const run = async () => {
+    // 旧版 /api/search 频繁触发 405「操作频繁」，改用 cloudsearch（/api/cloudsearch/pc）。
+    const r = await ncmApi.cloudsearch({ keywords, limit: Number(limit), type: Number(type), cookie: getCookie() });
+    const rows = r.body?.result?.songs || [];
+    const songs = rows.map(s => ({
+      id: String(s.id),
+      name: s.name,
+      artist: (s.ar || []).map(a => a.name).join(' / '),
+      album: s.al?.name || '',
+      duration: s.dt || 0,
+    }));
+    return { result: { songs } };
+  };
   try {
-    const { keywords, limit = 10, type = 1 } = req.query;
-    const r = await ncmApi.search({ keywords, limit: Number(limit), type: Number(type), cookie: getCookie() });
-    res.json(r.body);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    let body;
+    try { body = await run(); }
+    catch (e) {
+      console.warn('[search] retry after', e.status || e.message);
+      await sleep(1200);
+      body = await run();
+    }
+    searchCache.set(key, { t: Date.now(), body });
+    if (searchCache.size > 500) searchCache.delete(searchCache.keys().next().value);
+    res.json(body);
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message, code: e.body?.code });
+  }
 });
 
 // 获取播放链接
+// 注意：song_url_v1 对部分账号/网络会触发风控（code -460），
+// 旧版 song_url 仍可用，因此优先走它，失败再回退 v1。
+async function resolveSongUrl(id, level = 'standard') {
+  try {
+    const br = level === 'standard' ? 128000 : 320000;
+    const r = await ncmApi.song_url({ id: Number(id), br, cookie: getCookie() });
+    const d = r.body?.data?.[0];
+    if (r.body?.code === 200 && d?.url) return r.body;
+  } catch (e) {
+    console.warn('[song-url] legacy failed:', e.message);
+  }
+  const r = await ncmApi.song_url_v1({ id: Number(id), level, cookie: getCookie() });
+  return r.body;
+}
+
 app.get('/song/url/v1', async (req, res) => {
   try {
     const { id, level = 'higher' } = req.query;
-    const r = await ncmApi.song_url_v1({ id: Number(id), level, cookie: getCookie() });
-    res.json(r.body);
+    const body = await resolveSongUrl(id, level);
+    res.json(body);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// 代理音频流（浏览器直接播放）
+// 代理音频流（浏览器直接播放），转发 Range 以支持拖动进度条
 app.get('/stream/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const r = await ncmApi.song_url_v1({ id: Number(id), level: 'standard', cookie: getCookie() });
-    const songData = r.body?.data?.[0];
+    const body = await resolveSongUrl(id, 'standard');
+    const songData = body?.data?.[0];
     const url = songData?.url;
     if (!url) return res.status(404).json({ error: '无法获取播放链接' });
     // Flag trial songs via custom header so the main server can detect
     if (songData.freeTrialInfo || songData.payed === 0) {
       res.set('X-NCM-Trial', '1');
     }
-    const resp = await axios.get(url, { responseType: 'stream', timeout: 120000 });
+    const headers = {};
+    if (req.headers.range) headers.Range = req.headers.range;
+    const resp = await axios.get(url, {
+      responseType: 'stream',
+      timeout: 120000,
+      headers,
+      maxRedirects: 5,
+      validateStatus: s => s >= 200 && s < 400,
+    });
+    res.status(resp.status === 206 ? 206 : 200);
     res.set('Content-Type', resp.headers['content-type'] || 'audio/mpeg');
     if (resp.headers['content-length']) res.set('Content-Length', resp.headers['content-length']);
+    if (resp.headers['content-range']) res.set('Content-Range', resp.headers['content-range']);
     res.set('Accept-Ranges', 'bytes');
     resp.data.on('error', (err) => {
       console.error('[stream] 流中断:', err.message);
@@ -168,7 +221,7 @@ app.get('/cookie-status', (req, res) => {
   res.json({ hasLogin: cookie.includes('MUSIC_U') });
 });
 
-const PORT = 3001;
+const PORT = process.env.NCM_PORT || 3001;
 app.listen(PORT, () => {
   const status = getCookie().includes('MUSIC_U') ? '已登录（Cookie 有效）' : '未登录，请访问 http://localhost:3001/qr-login 扫码';
   console.log(`NCM 服务运行中 → http://localhost:${PORT}`);

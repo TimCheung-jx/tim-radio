@@ -13,6 +13,7 @@ async function search(keyword, limit = 5) {
       name: s.song_name,
       artist: s.artist,
       album: s.album,
+      duration: s.duration || '',
       source: 'library',
     }));
   }
@@ -26,8 +27,9 @@ async function search(keyword, limit = 5) {
     return songs.map(s => ({
       id: String(s.id),
       name: s.name,
-      artist: s.artists?.map(a => a.name).join(' / ') || '',
-      album: s.album?.name || '',
+      artist: s.artist || s.artists?.map(a => a.name).join(' / ') || (s.ar || []).map(a => a.name).join(' / ') || '',
+      album: s.album?.name || s.album || s.al?.name || '',
+      duration: s.duration || s.dt || '',
       source: 'ncm',
     }));
   } catch (err) {
@@ -44,6 +46,7 @@ function lookupLocal(keyword) {
     name: s.song_name,
     artist: s.artist,
     album: s.album,
+    duration: s.duration || '',
     source: 'library',
   }));
 }

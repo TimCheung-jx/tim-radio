@@ -1,28 +1,28 @@
 #!/bin/bash
 set -e
 
-echo "=== Tim 安装脚本 ==="
+echo "=== Tender Night Radio setup ==="
 
-# 安装依赖
 npm install
+(cd ncm-server && npm install)
 
-# 复制配置文件
 if [ ! -f .env ]; then
   cp .env.example .env
-  echo "✅ 已创建 .env，请填入你的 API keys"
+  echo "Created .env — fill in your API keys."
 else
-  echo "⚠️  .env 已存在，跳过"
+  echo ".env already exists, skipping."
 fi
 
-# 创建缓存目录
-mkdir -p cache/tts
+mkdir -p cache/tts data
 
-echo ""
-echo "=== 接下来 ==="
-echo "1. 编辑 .env 填入所有 API keys"
-echo "2. 启动网易云音乐 API：npm run ncm  （另开一个终端）"
-echo "3. 登录网易云：访问 http://localhost:3001 完成扫码登录"
-echo "4. 启动 Tim：npm start"
-echo "5. 打开浏览器：http://localhost:3000"
-echo ""
-echo "（将 http://localhost:3000 添加到手机主屏幕即可作为 PWA 使用）"
+cat <<'TXT'
+
+=== Next ===
+1. Edit .env and fill in DEEPSEEK_API_KEY / FISH_AUDIO_* / OPENWEATHER_*.
+2. Terminal 1: npm run start:ncm
+3. Open http://localhost:3001/qr-login and scan the NetEase QR code.
+4. Terminal 2: npm start
+5. Open http://localhost:3002
+
+Tip: add the URL to your phone home screen to use it as a PWA.
+TXT

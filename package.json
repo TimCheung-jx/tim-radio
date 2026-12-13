@@ -1,10 +1,11 @@
 {
-  "name": "tim",
-  "version": "1.0.0",
-  "description": "Tim — 个人 AI 电台",
+  "name": "tim-radio",
+  "version": "2.0.0",
+  "description": "Tender Night Radio — a private AI radio station. Signal 2.0 broadcast console.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "start:ncm": "node ncm-server/app.js",
     "dev": "nodemon server.js",
     "ncm": "node ncm-server/app.js"
   },

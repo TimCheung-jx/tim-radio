@@ -6,6 +6,7 @@ const path = require('path');
 
 const router = require('./src/router');
 const state = require('./src/state');
+const scheduler = require('./src/scheduler');
 
 const app = express();
 const server = http.createServer(app);
@@ -42,6 +43,8 @@ app.get('*', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
+scheduler.init();
+
 server.listen(PORT, () => {
-  console.log(`Tim'Radio 运行中 → http://localhost:${PORT}`);
+  console.log(`Tender Night Radio 运行中 → http://localhost:${PORT}`);
 });

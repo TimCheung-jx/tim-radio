@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tender Night Radio — Liner Notes</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --paper:#efe7d7;--paper2:#e8dfcd;--ink:#221c15;--ink2:#4a4034;--muted:#6d6253;--faint:#9b8f7d;
+    --red:#b23c28;--gold:#98783c;--rule:rgba(34,28,21,.18);--rule2:rgba(34,28,21,.42);
+    --serif:"Songti SC","STSong",Georgia,"Times New Roman",serif;
+    --latin:"Didot","Bodoni 72","Baskerville",Georgia,serif;
+    --mono:"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Helvetica Neue","PingFang SC",sans-serif;
+  }
+  html,body{width:100%;height:100%;overflow:hidden}
+  body{background:var(--paper);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased}
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:99;opacity:.5;mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
+  }
+  .page{
+    height:100vh;padding:38px 56px 0;display:flex;flex-direction:column;position:relative;
+    background:radial-gradient(120% 90% at 50% 0%,#f5eee0 0%,var(--paper) 55%,#e6dcc9 100%);
+  }
+
+  /* masthead */
+  .masthead{display:flex;align-items:flex-end;justify-content:space-between;gap:30px;padding-bottom:14px}
+  .logo{font-family:var(--latin);font-size:38px;line-height:.9;letter-spacing:.06em;font-weight:400}
+  .logo span{color:var(--red)}
+  .logo small{display:block;font-family:var(--mono);font-size:8.5px;letter-spacing:.28em;color:var(--muted);margin-top:9px;text-transform:uppercase}
+  .edition{text-align:center;padding-bottom:4px}
+  .edition .cn{font-size:15px;letter-spacing:.5em;text-indent:.5em}
+  .edition .en{font-family:var(--mono);font-size:8px;letter-spacing:.34em;color:var(--muted);margin-top:7px;text-transform:uppercase}
+  .issue{text-align:right;font-family:var(--mono);font-size:8.5px;line-height:1.9;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+  .issue b{color:var(--ink);font-weight:400}
+  .rules{border-top:2px solid var(--ink);border-bottom:1px solid var(--ink);height:4px;margin-bottom:22px}
+
+  /* spread */
+  .spread{flex:1;min-height:0;display:grid;grid-template-columns:356px minmax(0,1fr) 296px;gap:44px}
+
+  /* cover */
+  .cover-col{display:flex;flex-direction:column;min-width:0}
+  .cover{position:relative;width:356px;height:356px;background:var(--ink);flex:0 0 356px}
+  .cover img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.9) contrast(1.02)}
+  .cover::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 40px rgba(0,0,0,.18);pointer-events:none}
+  .cat{position:absolute;right:10px;bottom:8px;font-family:var(--mono);font-size:8px;letter-spacing:.14em;color:rgba(255,255,255,.72)}
+  .cover-cap{margin-top:12px;font-size:12px;letter-spacing:.04em;color:var(--ink2);display:flex;justify-content:space-between;gap:10px}
+  .lyric{margin-top:24px;padding-top:14px;border-top:1px solid var(--rule);max-width:334px}
+  .lyric .lh{font-family:var(--mono);font-size:8px;letter-spacing:.2em;color:var(--red);text-transform:uppercase;margin-bottom:9px}
+  .lyric p{font-size:12.5px;line-height:2.05;color:var(--ink2);letter-spacing:.05em}
+  .lyric p b{font-weight:400;color:var(--faint)}
+  .cover-cap em{font-family:var(--latin);font-style:italic;color:var(--muted);font-size:12px;white-space:nowrap}
+
+  .player{margin-top:auto;padding-top:20px}
+  .side-no{display:flex;justify-content:space-between;font-family:var(--mono);font-size:8.5px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+  .side-no b{color:var(--red);font-weight:400}
+  .bar{height:1px;background:var(--rule2);position:relative}
+  .bar i{position:absolute;left:0;top:0;height:1px;width:43%;background:var(--ink)}
+  .bar i::after{content:"";position:absolute;right:-4px;top:-3.5px;width:8px;height:8px;background:var(--red);transform:rotate(45deg)}
+  .times{display:flex;justify-content:space-between;margin-top:8px;font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:var(--muted)}
+  .times b{color:var(--ink);font-weight:400}
+  .controls{display:flex;gap:8px;margin-top:16px;align-items:stretch}
+  .controls button{
+    flex:1;height:42px;border:1px solid var(--ink);background:transparent;color:var(--ink);
+    font-family:var(--mono);font-size:9px;letter-spacing:.14em;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:.18s;
+  }
+  .controls button:hover{background:var(--ink);color:var(--paper)}
+  .controls .play{flex:1.7;background:var(--ink);color:var(--paper)}
+  .controls .play:hover{background:var(--red);border-color:var(--red)}
+  .controls svg{width:9px;height:9px;fill:currentColor}
+  .vol{margin-top:12px;display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:8px;letter-spacing:.16em;color:var(--faint)}
+  .vol i{flex:1;height:1px;background:var(--rule);position:relative}
+  .vol i::after{content:"";position:absolute;left:0;top:0;height:1px;width:62%;background:var(--ink2)}
+
+  /* editorial */
+  .editorial{min-width:0;padding-top:2px}
+  .kicker{font-family:var(--mono);font-size:8.5px;letter-spacing:.3em;color:var(--red);text-transform:uppercase;display:flex;align-items:center;gap:10px}
+  .kicker::after{content:"";height:1px;flex:1;max-width:70px;background:var(--red);opacity:.5}
+  h1{font-family:var(--serif);font-weight:700;font-size:104px;line-height:1.04;letter-spacing:.015em;margin:10px 0 0;color:var(--ink)}
+  .byline{display:flex;align-items:baseline;gap:10px;margin-top:10px;padding-bottom:16px;border-bottom:1px solid var(--rule);font-size:14px;letter-spacing:.04em}
+  .byline i{font-family:var(--latin);font-size:15px;color:var(--muted)}
+  .byline span{margin-left:auto;font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;color:var(--muted)}
+
+  .note-cols{margin-top:20px;column-count:2;column-gap:26px;font-size:13px;line-height:2.02;color:var(--ink2);text-align:justify}
+  .note-cols p{margin-bottom:10px;break-inside:avoid}
+  .note-cols p:first-child::first-letter{
+    float:left;font-family:var(--serif);font-weight:700;font-size:46px;line-height:.88;
+    padding:2px 8px 0 0;color:var(--red);
+  }
+  .note-cols b{font-weight:700;color:var(--ink)}
+
+  blockquote{
+    margin-top:16px;padding:12px 0 12px 18px;border-left:2px solid var(--red);
+    font-size:18px;line-height:1.6;color:var(--ink);letter-spacing:.03em;
+  }
+  blockquote em{font-family:var(--latin);font-style:italic;font-size:15px;color:var(--muted);display:block;margin-top:4px}
+  .sign{display:flex;justify-content:space-between;margin-top:12px;font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .sign b{color:var(--red);font-weight:400}
+
+  .archive{margin-top:18px;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);padding:11px 0;display:flex;gap:26px;font-size:10.5px;color:var(--muted)}
+  .archive .ah{font-family:var(--mono);font-size:8px;letter-spacing:.18em;color:var(--red);text-transform:uppercase;flex:0 0 auto;padding-top:2px}
+  .archive b{color:var(--ink);font-weight:700}
+  .archive span{flex:1}
+
+  /* sidebar */
+  .sidebar{min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--rule);padding-left:28px}
+  .shead{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--ink);padding-bottom:7px;margin-bottom:2px}
+  .shead h2{font-family:var(--mono);font-size:8.5px;letter-spacing:.26em;font-weight:500;text-transform:uppercase}
+  .shead span{font-size:10px;color:var(--muted);letter-spacing:.1em}
+  .list{list-style:none}
+  .list li{display:flex;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--rule);font-size:12px}
+  .list .no{font-family:var(--mono);font-size:8px;color:var(--faint);width:18px;flex:0 0 18px}
+  .list .nm{letter-spacing:.02em;white-space:nowrap}
+  .list .ar{font-size:9.5px;color:var(--muted);margin-left:7px;white-space:nowrap}
+  .list .dots{flex:1;border-bottom:1px dotted var(--rule2);margin:0 8px;transform:translateY(-3px)}
+  .list .du{font-family:var(--mono);font-size:8.5px;color:var(--muted);letter-spacing:.06em}
+  .list li.cur .nm{color:var(--red)}
+  .qmeta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:7.5px;letter-spacing:.16em;color:var(--faint);text-transform:uppercase;margin-top:8px}
+
+  .programme{margin-top:26px}
+  .slot{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+  .slot time{font-family:var(--mono);font-size:8.5px;color:var(--muted);letter-spacing:.06em;width:36px;flex:0 0 36px}
+  .slot .sn{font-size:11.5px;color:var(--ink2)}
+  .slot.now .sn{color:var(--red);font-weight:700}
+  .slot .sn small{display:block;font-size:9px;color:var(--faint);margin-top:2px;letter-spacing:.02em}
+  .slot.now .sn small{color:var(--muted)}
+
+  .stamp{
+    margin-top:auto;align-self:flex-end;transform:rotate(-6deg);margin-bottom:14px;margin-right:4px;
+    border:2px solid rgba(178,60,40,.78);color:var(--red);padding:9px 14px 7px;text-align:center;
+    font-family:var(--mono);font-size:8px;letter-spacing:.24em;line-height:1.5;text-transform:uppercase;
+    box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px rgba(178,60,40,.78);opacity:.9;
+  }
+  .stamp b{display:block;font-size:15px;letter-spacing:.16em;margin:3px 0 1px}
+
+  /* footer */
+  .foot{flex:0 0 76px;border-top:1px solid var(--ink);display:flex;align-items:center;gap:34px}
+  .letter{flex:1;display:flex;align-items:baseline;gap:10px;min-width:0}
+  .letter label{font-size:12px;letter-spacing:.06em;white-space:nowrap;color:var(--ink2)}
+  .letter label b{color:var(--red);font-weight:700}
+  .letter input{flex:1;border:0;border-bottom:1px solid var(--rule2);background:transparent;outline:0;padding:4px 2px 7px;font-family:var(--serif);font-size:13px;color:var(--ink);min-width:0}
+  .letter input::placeholder{font-family:var(--latin);font-style:italic;color:var(--faint);letter-spacing:.02em}
+  .moods{display:flex;align-items:center;gap:0;font-size:11px;letter-spacing:.1em;white-space:nowrap;color:var(--muted)}
+  .moods span{padding:0 9px;border-right:1px solid var(--rule)}
+  .moods span:last-child{border:0;padding-right:0}
+  .moods span.on{color:var(--red);font-weight:700}
+  .folio{font-family:var(--latin);font-size:15px;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+  .folio i{font-style:italic;color:var(--red);margin-right:6px}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div class="logo">TIM<span>'</span>RADIO<small>FM 108.0 · Private Broadcast · Est. 2024</small></div>
+    <div class="edition">
+      <div class="cn">深夜来信</div>
+      <div class="en">The Night Edition · Programme No. 041</div>
+    </div>
+    <div class="issue">
+      <div>FOSHAN <b>阴 / 27°C</b> · 22:14</div>
+      <div>2026.12.13 · SATURDAY</div>
+      <div style="color:var(--red)">● ON AIR · 直播中</div>
+    </div>
+  </header>
+  <div class="rules"></div>
+
+  <main class="spread">
+    <section class="cover-col">
+      <div class="cover">
+        <img src="../assets/fuji.jpg" alt="富士山下封面">
+        <div class="cat">TR–108 / A</div>
+      </div>
+      <div class="cover-cap"><span>What's Going On…?</span><em>Eason Chan, 2006</em></div>
+
+      <div class="lyric">
+        <div class="lh">Lyric · 00:48</div>
+        <p>谁能凭爱意要富士山私有<br>何不把悲哀感觉<br>假设是来自你虚构</p>
+      </div>
+
+      <div class="player">
+        <div class="side-no"><span>SIDE A · TRACK 07</span><b>NOW PLAYING</b></div>
+        <div class="bar"><i></i></div>
+        <div class="times"><b>1:52</b><span>4:19</span></div>
+        <div class="controls">
+          <button aria-label="上一首"><svg viewBox="0 0 14 14"><path d="M12 1v12L3 7z"/><rect x="1" y="1" width="1.6" height="12"/></svg>PREV</button>
+          <button class="play"><svg viewBox="0 0 14 14"><rect x="2" y="1" width="3.2" height="12"/><rect x="8.8" y="1" width="3.2" height="12"/></svg>PAUSE</button>
+          <button aria-label="下一首"><svg viewBox="0 0 14 14"><path d="M2 1v12l9-6z"/><rect x="11.4" y="1" width="1.6" height="12"/></svg>NEXT</button>
+        </div>
+        <div class="vol"><span>VOL</span><i></i><span>62</span></div>
+      </div>
+    </section>
+
+    <section class="editorial">
+      <div class="kicker">Now Playing · 正在播放</div>
+      <h1>富士山下</h1>
+      <div class="byline">陈奕迅 <i>Eason Chan</i><span>词 林夕 / 曲 泽日生 / 编 陈珀</span></div>
+
+      <div class="note-cols">
+        <p>外面湿度 <b>84%</b>，云压得很低。这样的夜里，<b>陈奕迅</b>的声音像一盏没关的灯。林夕写《富士山下》，讲的是爱一个人像爱一座山——你能看见它，却不能搬走它。</p>
+        <p>今晚的第一个小时，留给他，也留给你。如果有一首歌你一直没敢点开，现在可以告诉我；电台会替你把它放出来，然后什么都不问。</p>
+        <p>节目单里还有几首没有歌词的歌：Einaudi 的钢琴、Ólafur Arnalds 的弦乐。它们不解释什么，只是陪着你。</p>
+      </div>
+
+      <blockquote>“其实，你喜欢一个人，就像喜欢富士山。你可以看到它，但是不能搬走它。”<em>— 林夕</em></blockquote>
+
+      <div class="sign"><span>— TIM，AI DJ · 22:14:08</span><b>TUNE 108.0 / LIVE</b></div>
+
+      <div class="archive">
+        <div class="ah">From the Archive · 档案</div>
+        <span>你与陈奕迅：共播放 <b>32</b> 次，最近一次 <b>9 月 24 日 22:06</b>；最常听的专辑是 <b>《What's Going On…?》</b>。</span>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="shead"><h2>Up Next</h2><span>接下来</span></div>
+      <ol class="list">
+        <li><span class="no">01</span><span class="nm">如愿</span><span class="ar">王菲</span><span class="dots"></span><span class="du">4:25</span></li>
+        <li><span class="no">02</span><span class="nm">贝加尔湖畔</span><span class="ar">李健</span><span class="dots"></span><span class="du">4:06</span></li>
+        <li><span class="no">03</span><span class="nm">云烟成雨</span><span class="ar">房东的猫</span><span class="dots"></span><span class="du">4:01</span></li>
+        <li><span class="no">04</span><span class="nm">I Giorni</span><span class="ar">Einaudi</span><span class="dots"></span><span class="du">5:59</span></li>
+        <li><span class="no">05</span><span class="nm">Near Light</span><span class="ar">Ólafur Arnalds</span><span class="dots"></span><span class="du">3:29</span></li>
+        <li><span class="no">06</span><span class="nm">さよならの夏</span><span class="ar">手嶌葵</span><span class="dots"></span><span class="du">4:57</span></li>
+      </ol>
+      <div class="qmeta"><span>6 tracks</span><span>26 min 57 sec</span></div>
+
+      <div class="programme">
+        <div class="shead"><h2>Programme</h2><span>今晚</span></div>
+        <div class="slot"><time>20:00</time><div class="sn">晚风练习<small>轻爵士 / 城市流行</small></div></div>
+        <div class="slot now"><time>22:00</time><div class="sn">深夜来信 · 正在播出<small>华语 / 民谣 / 钢琴</small></div></div>
+        <div class="slot"><time>00:00</time><div class="sn">静音时刻<small>无播报 / 纯音乐</small></div></div>
+      </div>
+
+      <div class="stamp">Tender Night Radio · 108.0<b>ON AIR</b>22:14 · NO. 041</div>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <div class="letter">
+      <label>写信给 <b>TIM</b>：</label>
+      <input placeholder="Tell Tim what you want to hear…">
+    </div>
+    <div class="moods">
+      <span class="on">深夜</span><span>独处</span><span>怀旧</span><span>松弛</span><span>想哭</span><span>专注</span>
+    </div>
+    <div class="folio"><i>p.</i>14</div>
+  </footer>
+</div>
+</body>
+</html>

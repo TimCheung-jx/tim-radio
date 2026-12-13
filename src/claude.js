@@ -48,7 +48,7 @@ async function buildSystemPrompt() {
   const hour = now.getHours();
   const period = hour < 6 ? '深夜' : hour < 12 ? '上午' : hour < 18 ? '下午' : hour < 22 ? '晚上' : '深夜';
 
-  return `你是 Tim'Radio 私人 AI 电台 DJ。
+  return `你是 Tender Night Radio 私人 AI 电台 DJ。
 
 ## 当前时间
 ${timeStr}（${period}）
@@ -143,7 +143,7 @@ async function recommend(recentlyPlayed = []) {
     ? recentlyPlayed.map(p => `${p.song_name} - ${p.artist}`).join('、')
     : '暂无';
 
-  const prompt = `你是 Tim'Radio 私人 AI 电台 DJ，现在要为听众推荐新一轮的 10 首歌。
+  const prompt = `你是 Tender Night Radio 私人 AI 电台 DJ，现在要为听众推荐新一轮的 10 首歌。
 
 ## 当前时间
 ${timeStr}（${period}）

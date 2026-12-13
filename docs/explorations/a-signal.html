@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tender Night Radio — Signal</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#07080a;--panel:#0d0f13;
+    --ink:#ede7db;--ink2:#b8b1a4;--muted:#7b766c;--dim:#48453f;
+    --line:rgba(237,231,219,.085);--line2:rgba(237,231,219,.16);
+    --amber:#e8a13c;--amber2:#f7c97f;--red:#e2574b;
+    --mono:"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Helvetica Neue",Helvetica,"DIN Alternate","PingFang SC","Hiragino Sans GB",sans-serif;
+    --display:"Helvetica Neue","PingFang SC","Hiragino Sans GB",sans-serif;
+  }
+  html,body{width:100%;height:100%;overflow:hidden}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(1100px 720px at 25% 30%,rgba(166,104,45,.16),transparent 62%),
+      radial-gradient(800px 560px at 82% 72%,rgba(70,86,94,.07),transparent 64%),
+      radial-gradient(120% 95% at 50% 42%,transparent 52%,rgba(0,0,0,.55) 100%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:99;opacity:.028;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .frame{display:flex;height:100vh;position:relative;z-index:1}
+
+  /* rail */
+  .rail{
+    width:56px;flex:0 0 56px;border-right:1px solid var(--line);
+    display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+    padding:22px 0 20px;
+  }
+  .rail .mark{width:26px;height:26px;border:1px solid var(--line2);border-radius:50%;display:grid;place-items:center;position:relative}
+  .rail .mark i{width:7px;height:7px;background:var(--amber);border-radius:50%;box-shadow:0 0 12px var(--amber)}
+  .rail .mark::after{content:"";position:absolute;inset:-5px;border:1px solid rgba(237,231,219,.05);border-radius:50%}
+  .rail .vert{
+    writing-mode:vertical-rl;transform:rotate(180deg);
+    font:500 9px/1 var(--mono);letter-spacing:.42em;color:var(--muted);text-transform:uppercase;
+    display:flex;align-items:center;gap:20px;
+  }
+  .rail .vert b{color:var(--ink);font-weight:500}
+  .rail .idx{font:400 9px/1 var(--mono);color:var(--dim);letter-spacing:.14em}
+
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+
+  /* top */
+  .topbar{
+    height:60px;flex:0 0 60px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:26px;padding:0 36px;position:relative;z-index:2;
+  }
+  .brand{font:700 15px/1 var(--display);letter-spacing:.17em;white-space:nowrap}
+  .brand i{display:inline-block;width:5px;height:5px;background:var(--amber);margin:0 9px 2px 8px;box-shadow:0 0 10px rgba(232,161,60,.7)}
+  .brand em{font:400 10px/1 var(--mono);font-style:normal;color:var(--amber);margin-left:6px;letter-spacing:.14em}
+  .onair{display:flex;align-items:center;gap:9px;font:500 9.5px/1 var(--mono);letter-spacing:.22em;color:var(--ink2)}
+  .onair .led{width:5px;height:5px;border-radius:50%;background:var(--red);box-shadow:0 0 9px var(--red);animation:pulse 1.9s infinite}
+  .onair span{color:var(--dim);letter-spacing:.16em}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.22}}
+  .grow{flex:1}
+  .topmeta{display:flex;align-items:center;gap:24px;font:400 9.5px/1 var(--mono);letter-spacing:.15em;color:var(--muted);text-transform:uppercase}
+  .topmeta b{color:var(--ink2);font-weight:500}
+  .topmeta .clock{color:var(--ink);font-size:13px;letter-spacing:.1em}
+
+  /* tuner */
+  .tuner{height:40px;flex:0 0 40px;border-bottom:1px solid var(--line);margin:0 36px;display:flex;align-items:center;gap:16px;position:relative;z-index:2}
+  .tuner .ticks{flex:1;height:7px;position:relative;background:repeating-linear-gradient(90deg,var(--dim) 0 1px,transparent 1px 100%);background-size:calc(100% / 40) 4px;background-repeat:repeat-x;background-position:bottom;opacity:.75}
+  .tuner .lbl{font:400 8.5px/1 var(--mono);color:var(--dim);letter-spacing:.12em}
+  .tuner .reads{position:absolute;left:0;right:0;top:7px;display:flex;justify-content:space-between;font:400 8px/1 var(--mono);color:var(--dim);letter-spacing:.1em;opacity:.6;pointer-events:none}
+  .tuner .needle{position:absolute;right:0;top:0;bottom:0;width:1px;background:var(--amber);box-shadow:0 0 12px rgba(232,161,60,.65)}
+  .tuner .needle::before{content:"";position:absolute;top:0;left:-3px;border-left:3px solid transparent;border-right:3px solid transparent;border-top:5px solid var(--amber)}
+  .tuner .lbl.amber{color:var(--amber)}
+
+  /* content */
+  .content{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;padding:34px 36px 0;gap:44px;position:relative;z-index:2}
+  .stage{display:grid;grid-template-columns:440px minmax(0,1fr);gap:44px;align-items:start;min-width:0}
+
+  .art{position:relative;width:440px;height:440px}
+  .vinyl{
+    position:absolute;left:160px;top:30px;width:360px;height:360px;border-radius:50%;
+    background:
+      conic-gradient(from 205deg,rgba(255,196,132,.14),rgba(255,196,132,0) 22%,rgba(255,196,132,0) 55%,rgba(255,196,132,.07) 72%,rgba(255,196,132,0) 88%),
+      repeating-radial-gradient(circle at 50% 50%,#090909 0 1px,#141414 1px 3px);
+    box-shadow:0 24px 60px rgba(0,0,0,.7),inset -2px 0 8px rgba(255,196,132,.10),inset 0 0 0 1px rgba(255,255,255,.035);
+    animation:spin 22s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .vinyl::after{content:"";position:absolute;left:50%;top:50%;width:86px;height:86px;margin:-43px 0 0 -43px;border-radius:50%;background:radial-gradient(circle at 37% 31%,#f6cf94,#c8892d 56%,#7f5112);opacity:.92;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+  .vinyl::before{content:"";position:absolute;left:50%;top:50%;width:62px;height:1px;margin:-.5px 0 0 -31px;background:rgba(0,0,0,.28);z-index:2}
+  .sleeve-wrap{position:relative;z-index:2;width:100%;height:100%}
+  .sleeve{width:100%;height:100%;object-fit:cover;display:block;box-shadow:0 40px 90px rgba(0,0,0,.72),0 0 0 1px rgba(237,231,219,.07),inset 0 0 0 1px rgba(255,196,132,.06);filter:saturate(.96) contrast(1.04) brightness(.98)}
+  .sleeve-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(148deg,rgba(255,255,255,.075),transparent 34%,transparent 68%,rgba(0,0,0,.26))}
+  .sleeve-cap{margin-top:13px;display:flex;justify-content:space-between;font:400 8.5px/1 var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+
+  .info{position:relative;z-index:3;min-width:0;padding-top:2px}
+  .eyebrow{font:500 9.5px/1 var(--mono);letter-spacing:.26em;color:var(--amber);text-transform:uppercase;display:flex;align-items:center;gap:12px}
+  .eyebrow::before{content:"";width:16px;height:1px;background:var(--amber)}
+  .eyebrow::after{content:"";height:1px;flex:1;max-width:120px;background:linear-gradient(90deg,rgba(232,161,60,.5),transparent)}
+  h1{font-family:var(--display);font-size:88px;line-height:.98;letter-spacing:-.045em;font-weight:700;margin:18px 0 10px;color:var(--ink);white-space:nowrap}
+  .artist{font-size:15px;letter-spacing:.06em;color:var(--ink2);display:flex;align-items:baseline;gap:12px}
+  .artist em{font-style:normal;font:400 10px/1 var(--mono);color:var(--muted);letter-spacing:.08em}
+  .credits{margin-top:7px;font:400 9px/1 var(--mono);color:var(--dim);letter-spacing:.12em}
+
+  .progress{margin-top:30px;max-width:560px}
+  .bar{height:1px;background:rgba(237,231,219,.13);position:relative}
+  .bar .fill{position:absolute;left:0;top:0;bottom:0;width:43%;background:linear-gradient(90deg,#9b6a24,var(--amber))}
+  .bar .knob{position:absolute;left:43%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgba(232,161,60,.1),0 0 14px rgba(232,161,60,.45)}
+  .times{display:flex;justify-content:space-between;margin-top:10px;font:400 9.5px/1 var(--mono);letter-spacing:.1em;color:var(--muted)}
+  .times b{color:var(--ink2);font-weight:400}
+
+  .transport{display:flex;align-items:center;gap:12px;margin-top:18px;max-width:560px}
+  .round{width:36px;height:36px;border:1px solid var(--line2);border-radius:50%;background:transparent;color:var(--ink2);cursor:pointer;display:grid;place-items:center;transition:.18s}
+  .round:hover{border-color:var(--amber);color:var(--amber)}
+  .round svg{width:10px;height:10px;fill:currentColor}
+  .play{width:56px;height:56px;border:0;border-radius:50%;background:var(--amber);color:#1a1206;display:grid;place-items:center;cursor:pointer;box-shadow:0 12px 34px rgba(232,161,60,.18);transition:.18s}
+  .play:hover{background:var(--amber2);transform:scale(1.02)}
+  .play svg{width:15px;height:15px;fill:#1a1206}
+  .spacer{flex:1}
+  .vol{display:flex;align-items:center;gap:9px;font:400 8.5px/1 var(--mono);color:var(--dim);letter-spacing:.12em}
+  .vol .track{width:78px;height:1px;background:rgba(237,231,219,.15);position:relative}
+  .vol .track i{position:absolute;left:0;top:0;bottom:0;width:62%;background:var(--ink2)}
+  .vol .track i::after{content:"";position:absolute;right:-3px;top:-2.5px;width:6px;height:6px;border-radius:50%;background:var(--ink2)}
+  .ai{display:flex;align-items:center;gap:7px;font:400 8.5px/1 var(--mono);letter-spacing:.14em;color:var(--muted)}
+  .ai .sw{width:24px;height:12px;border:1px solid var(--line2);border-radius:8px;position:relative}
+  .ai .sw::after{content:"";position:absolute;left:2px;top:2px;width:6px;height:6px;border-radius:50%;background:var(--dim)}
+
+  .vu{margin-top:26px;display:flex;align-items:flex-end;gap:2px;height:20px;max-width:540px;opacity:.8}
+  .vu i{flex:1;background:var(--dim);min-height:1px;opacity:.55;transition:height .16s ease}
+  .vu i.on{background:var(--amber);opacity:.85}
+  .vu i.hot{background:var(--red);opacity:.65}
+  .vu-meta{display:flex;justify-content:space-between;margin-top:7px;max-width:560px;font:400 8px/1 var(--mono);color:var(--dim);letter-spacing:.14em}
+
+  .note{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);max-width:600px;display:flex;gap:16px}
+  .note .tick{flex:0 0 1px;width:1px;background:linear-gradient(180deg,var(--amber),rgba(232,161,60,.05));margin-top:2px}
+  .note .who{font:500 8.5px/1 var(--mono);letter-spacing:.2em;color:var(--amber);text-transform:uppercase;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+  .note .who span{color:var(--dim);letter-spacing:.1em}
+  .note p{font-size:12.5px;line-height:1.78;color:var(--ink2);letter-spacing:.01em}
+  .note p b{color:var(--ink);font-weight:500}
+
+  .recent{margin-top:20px;padding-top:12px;border-top:1px solid var(--line);max-width:560px;display:flex;align-items:baseline;gap:14px;font:400 8.5px/1.5 var(--mono);letter-spacing:.08em;color:var(--dim);white-space:nowrap;overflow:hidden}
+  .recent b{color:var(--muted);font-weight:400;letter-spacing:.16em;text-transform:uppercase}
+  .recent span{color:var(--ink2);opacity:.72;overflow:hidden;text-overflow:ellipsis}
+  .recent a{margin-left:auto;color:var(--dim);text-decoration:none;letter-spacing:.12em}
+
+  /* queue */
+  .queue{border-left:1px solid var(--line);padding-left:26px;display:flex;flex-direction:column;min-height:0}
+  .qhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+  .qhead h2{font:500 9px/1 var(--mono);letter-spacing:.26em;color:var(--muted);text-transform:uppercase}
+  .qhead h2 span{color:var(--dim);letter-spacing:.12em;margin-left:8px}
+  .qhead em{font:400 8.5px/1 var(--mono);color:var(--dim);letter-spacing:.1em;font-style:normal}
+  .track{display:flex;align-items:center;gap:11px;height:58px;padding:0 8px 0 0;border-bottom:1px solid rgba(237,231,219,.045);cursor:pointer;transition:.16s}
+  .track:hover{background:rgba(237,231,219,.028)}
+  .track .no{width:16px;font:400 8.5px/1 var(--mono);color:var(--dim)}
+  .track img{width:40px;height:40px;object-fit:cover;filter:saturate(.82) brightness(.95)}
+  .track .tinfo{min-width:0;flex:1}
+  .track .tn{font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em}
+  .track .ta{font-size:10px;color:var(--muted);margin-top:4px;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track .dur{font:400 8.5px/1 var(--mono);color:var(--dim);letter-spacing:.07em}
+
+  .program{margin-top:auto;padding-top:18px;border-top:1px solid var(--line)}
+  .program h3{font:500 8.5px/1 var(--mono);letter-spacing:.26em;color:var(--muted);text-transform:uppercase;margin-bottom:11px}
+  .program h3 span{color:var(--dim);letter-spacing:.12em;margin-left:7px}
+  .slot{display:flex;gap:14px;padding:7px 0;align-items:baseline}
+  .slot time{font:400 8.5px/1 var(--mono);color:var(--dim);letter-spacing:.08em;width:40px;flex:0 0 40px}
+  .slot .sn{font-size:11px;color:var(--ink2);letter-spacing:.03em}
+  .slot.now .sn{color:var(--amber)}
+  .slot .sn small{display:block;font-size:8.5px;color:var(--dim);margin-top:3px;letter-spacing:.05em}
+  .slot.now .sn small{color:rgba(232,161,60,.55)}
+  .libline{display:flex;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid rgba(237,231,219,.045);font:400 8px/1 var(--mono);color:var(--dim);letter-spacing:.12em;text-transform:uppercase}
+  .libline b{color:var(--ink2);font-weight:400}
+
+  /* bottom */
+  .lower{flex:0 0 82px;margin:0 36px;border-top:1px solid var(--line);display:flex;align-items:center;gap:26px;position:relative;z-index:2}
+  .askwrap{display:flex;align-items:center;gap:12px;width:430px;flex:0 0 430px;border-bottom:1px solid var(--line2);height:40px}
+  .askwrap .lbl{font:500 8.5px/1 var(--mono);letter-spacing:.2em;color:var(--amber);white-space:nowrap}
+  .askwrap input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:400 12px/1 var(--sans);padding:0;letter-spacing:.03em;min-width:0}
+  .askwrap input::placeholder{color:var(--dim)}
+  .askwrap button{width:28px;height:28px;border:0;background:transparent;color:var(--amber);cursor:pointer;display:grid;place-items:center;flex:0 0 28px}
+  .askwrap button svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.4}
+  .moods{display:flex;align-items:center;gap:2px;font:400 9px/1 var(--mono);letter-spacing:.12em;color:var(--muted)}
+  .mood{padding:5px 7px;cursor:pointer;transition:.16s;text-transform:uppercase}
+  .mood:hover{color:var(--ink2)}
+  .mood.on{color:var(--amber)}
+  .mood+.mood::before{content:"/";color:var(--dim);margin-right:9px}
+  .hint{margin-left:auto;font:400 8px/1.7 var(--mono);color:var(--dim);letter-spacing:.12em;text-align:right}
+  .ghost{position:absolute;left:30px;bottom:58px;font:700 158px/1 var(--mono);letter-spacing:-.07em;color:rgba(237,231,219,.026);pointer-events:none;z-index:0;user-select:none;white-space:nowrap}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1399px){
+    .rail{width:44px}
+    .side{padding-left:28px;padding-right:28px}
+    .stage{grid-template-columns:380px minmax(0,1fr);gap:32px}
+    .art{width:380px;height:380px}
+    .vinyl{width:300px;height:300px;left:140px;top:24px}
+    h1{font-size:72px}
+    .now{grid-template-columns:minmax(0,1fr) 300px;gap:32px}
+    .queue{padding-left:22px}
+    .vol{width:78px}
+    .ai .lbl{display:none}
+    .recent{max-width:400px}
+  }
+  @media (max-width:1150px){
+    .queue{display:none}
+    .now{grid-template-columns:1fr;gap:0}
+    .stage{grid-template-columns:420px minmax(0,1fr);gap:36px}
+    .art{width:420px;height:420px}
+    .vinyl{width:320px;height:320px;left:150px;top:26px}
+    h1{font-size:82px}
+    .recent{max-width:520px}
+  }
+  @media (max-width:900px){
+    html,body{height:auto;overflow:auto}
+    .rail{display:none}
+    .frame{display:block}
+    .main{height:auto;min-height:100vh;display:flex;flex-direction:column}
+    .content{grid-template-columns:1fr;padding:26px 18px 0;gap:0}
+    .topbar{height:58px;padding:0 18px}
+    .topbar .brand{font-size:15px}
+    .topbar .topmeta span{display:none}
+    .topbar .topmeta .clock{display:block;font-size:19px;letter-spacing:.02em}
+    .topbar .topmeta{gap:0}
+    .onair span{display:none}
+    .topbar{gap:12px}
+    .topbar .meta .clock{font-size:20px}
+    .tuner{display:none}
+    .side{padding:8px 18px 0}
+    .content{height:auto;flex:none;padding-bottom:0}
+    .now{display:block}
+    .now>.railcap{display:none}
+    .stage{grid-template-columns:1fr;gap:16px}
+    .art{width:100%;height:auto;aspect-ratio:1/1}
+    .vinyl{display:none}
+    .sleeve-cap{font-size:8px}
+    .info{padding-top:0}
+    h1{font-size:64px;letter-spacing:-.02em}
+    .byline{margin-top:12px}
+    .credits{margin-top:8px}
+    .progress{margin-top:18px}
+    .transport{margin-top:16px;gap:18px;flex-wrap:wrap}
+    .vu,.vu-meta{display:none}
+    .vol{width:80px}
+    .note{margin-top:22px;font-size:13.5px}
+    .recent{display:none}
+    .queue{border-left:0;border-top:1px solid var(--line);padding:18px 0 0;display:flex}
+    .queue .qhead{display:none}
+    .queue ol{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+    .queue li{padding:10px 0;border-bottom:1px solid var(--line)}
+    .queue .prog{margin-top:16px}
+    .queue .prog .pill{display:none}
+    .library{display:none}
+    .lower{padding:16px 0 22px;flex-wrap:wrap;gap:12px;border-top:1px solid var(--line);margin-top:18px}
+    .lower .talk{order:1;width:100%;margin:0;flex:none}
+    .lower .talk input{width:100%}
+    .lower .moods{order:2;width:100%;justify-content:space-between;border:0;padding:0}
+    .lower .moods span{padding:0}
+    .lower .hint{display:none}
+    .lower .tune{display:none}
+    .footrail{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <aside class="rail">
+    <div class="mark"><i></i></div>
+    <div class="vert">TENDER NIGHT RADIO <b>108.0</b> · PRIVATE BROADCAST</div>
+    <div class="idx">001</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="brand">TENDER NIGHT RADIO<i></i><em>FM 108.0</em></div>
+      <div class="onair"><span class="led"></span>ON AIR <span>· 直播中</span></div>
+      <div class="grow"></div>
+      <div class="topmeta">
+        <span>FOSHAN <b>阴 · 27°C</b></span>
+        <span>深夜来信 <b>22:00 — 00:00</b></span>
+        <span class="clock">22:14</span>
+      </div>
+    </header>
+
+    <div class="tuner">
+      <span class="lbl">88</span><div class="ticks"></div><span class="lbl amber">108.0</span>
+      <div class="needle"></div>
+    </div>
+
+    <div class="content">
+      <section class="stage">
+        <div class="art">
+          <div class="vinyl"></div>
+          <div class="sleeve-wrap"><img class="sleeve" src="../assets/fuji.jpg" alt="富士山下封面"></div>
+          <div class="sleeve-cap"><span>EASON CHAN · WHAT'S GOING ON…? · 2006</span><span>CAP. 014</span></div>
+        </div>
+
+        <div class="info">
+          <div class="eyebrow">Now Playing · 正在播放</div>
+          <h1>富士山下</h1>
+          <div class="artist">陈奕迅 <em>EASON CHAN</em></div>
+          <div class="credits">词 林夕 &nbsp;/&nbsp; 曲 泽日生 &nbsp;/&nbsp; 编 陈珀</div>
+
+          <div class="progress">
+            <div class="bar"><div class="fill"></div><div class="knob"></div></div>
+            <div class="times"><b>1:52</b><span>4:19</span></div>
+          </div>
+
+          <div class="transport">
+            <button class="round" aria-label="上一首"><svg viewBox="0 0 14 14"><path d="M12 1v12L3 7z"/><rect x="1" y="1" width="2" height="12"/></svg></button>
+            <button class="play" aria-label="暂停"><svg viewBox="0 0 14 14"><rect x="2" y="1" width="3.4" height="12"/><rect x="8.6" y="1" width="3.4" height="12"/></svg></button>
+            <button class="round" aria-label="下一首"><svg viewBox="0 0 14 14"><path d="M2 1v12l9-6z"/><rect x="11" y="1" width="2" height="12"/></svg></button>
+            <div class="spacer"></div>
+            <div class="vol"><span>VOL</span><div class="track"><i></i></div><span>62</span></div>
+            <div class="ai">AI 播报<span class="sw"></span></div>
+          </div>
+
+          <div class="vu" id="vu"></div>
+          <div class="vu-meta"><span>SIGNAL · STEREO</span><span>−20 &nbsp; −10 &nbsp; −6 &nbsp; −3 &nbsp; 0</span><span>L / R</span></div>
+
+          <div class="note">
+            <div class="tick"></div>
+            <div class="txt">
+              <div class="who">DJ · AI DJ <span>22:14:08</span></div>
+              <p>外面湿度 84%，云压得很低。这样的夜里，<b>陈奕迅</b>的声音像一盏没关的灯。林夕写《富士山下》，讲的是爱一个人像爱一座山——你能看见它，却不能搬走它。今晚就从这里开始。</p>
+            </div>
+          </div>
+
+          <div class="recent">
+            <b>最近播出</b>
+            <span>21:58 云烟成雨 &nbsp;·&nbsp; 21:52 贝加尔湖畔 &nbsp;·&nbsp; 21:47 I Giorni</span>
+            <a href="#">LOG →</a>
+          </div>
+        </div>
+      </section>
+
+      <aside class="queue">
+        <div class="qhead"><h2>Up Next<span>接下来</span></h2><em>6 TRACKS · 27 MIN</em></div>
+        <div class="track"><span class="no">01</span><img src="../assets/ruyuan.jpg" alt=""><div class="tinfo"><div class="tn">如愿</div><div class="ta">王菲</div></div><span class="dur">4:25</span></div>
+        <div class="track"><span class="no">02</span><img src="../assets/baikal.jpg" alt=""><div class="tinfo"><div class="tn">贝加尔湖畔</div><div class="ta">李健</div></div><span class="dur">4:06</span></div>
+        <div class="track"><span class="no">03</span><img src="../assets/yunyan.jpg" alt=""><div class="tinfo"><div class="tn">云烟成雨</div><div class="ta">房东的猫</div></div><span class="dur">4:01</span></div>
+        <div class="track"><span class="no">04</span><img src="../assets/giorni.jpg" alt=""><div class="tinfo"><div class="tn">I Giorni</div><div class="ta">Ludovico Einaudi</div></div><span class="dur">5:59</span></div>
+        <div class="track"><span class="no">05</span><img src="../assets/nearlight.jpg" alt=""><div class="tinfo"><div class="tn">Near Light</div><div class="ta">Ólafur Arnalds</div></div><span class="dur">3:29</span></div>
+        <div class="track"><span class="no">06</span><img src="../assets/sayonara.jpg" alt=""><div class="tinfo"><div class="tn">さよならの夏</div><div class="ta">手嶌葵</div></div><span class="dur">4:57</span></div>
+
+        <div class="program">
+          <h3>Tonight<span>今晚节目</span></h3>
+          <div class="slot"><time>20:00</time><div class="sn">晚风练习<small>轻爵士 / 城市流行</small></div></div>
+          <div class="slot now"><time>22:00</time><div class="sn">深夜来信<small>正在播出 · 华语 / 民谣 / 钢琴</small></div></div>
+          <div class="slot"><time>00:00</time><div class="sn">静音时刻<small>无播报 / 纯音乐</small></div></div>
+          <div class="libline"><span>LIBRARY <b>2,052</b></span><span>UPDATED 22:13</span></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="lower">
+      <div class="askwrap">
+        <span class="lbl">TALK TO DJ</span>
+        <input placeholder="告诉我你想听什么，或者今天过得怎么样…" />
+        <button aria-label="发送"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+      </div>
+      <div class="moods">
+        <div class="mood on">深夜</div><div class="mood">独处</div><div class="mood">怀旧</div><div class="mood">松弛</div><div class="mood">想哭</div><div class="mood">专注</div>
+      </div>
+      <div class="hint">SPACE 播放 / 暂停 &nbsp; · &nbsp; ← → 切歌 &nbsp; · &nbsp; / 点歌</div>
+    </footer>
+  </div>
+</div>
+<script>
+  const vu = document.getElementById('vu');
+  const N = 48;
+  const bars = [];
+  for (let i=0;i<N;i++){
+    const b=document.createElement('i');
+    b.style.height='2px';
+    vu.appendChild(b); bars.push(b);
+  }
+  function frame(t){
+    bars.forEach((b,i)=>{
+      const base = 3 + 7*Math.abs(Math.sin(i*0.7 + t/900)) + 3*Math.abs(Math.sin(i*0.23 - t/1400));
+      const spike = Math.max(0, Math.sin(i*0.13 + t/260)) * 7;
+      const h = Math.min(20, base + spike*0.6);
+      b.style.height = h.toFixed(1)+'px';
+      b.className = h > 18 ? 'hot' : h > 11 ? 'on' : '';
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

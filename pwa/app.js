@@ -1,539 +1,1031 @@
+/* ============================================================
+   TENDER NIGHT RADIO — SIGNAL 2.0
+   Vanilla SPA. No framework. One audio element.
+   ============================================================ */
 (() => {
-  // ── DOM refs ──
-  const audio       = document.getElementById('audio');
-  const btnPlay     = document.getElementById('btn-play');
-  const btnPrev     = document.getElementById('btn-prev');
-  const btnNext     = document.getElementById('btn-next');
-  const songName    = document.getElementById('song-name');
-  const artistName  = document.getElementById('artist-name');
-  const progressFill = document.getElementById('progress-fill');
-  const timeCurrent  = document.getElementById('time-current');
-  const timeTotal    = document.getElementById('time-total');
-  const progressBar  = document.getElementById('progress-bar');
-  const djSayWrap   = document.getElementById('dj-say-wrap');
-  const djSay       = document.getElementById('dj-say');
-  const chatInput   = document.getElementById('chat-input');
-  const chatSend    = document.getElementById('chat-send');
-  const queueList   = document.getElementById('queue-list');
-  const queueCount  = document.getElementById('queue-count');
-  // historyList removed — Profile is now DJ intro page
-  const onAirBadge  = document.getElementById('on-air-badge');
-  const playTxt     = document.getElementById('play-txt');
-  const mc          = document.getElementById('mainCanvas');
-  const shell       = document.getElementById('shell');
+'use strict';
 
-  let queue = [];
-  let currentIndex = -1;
-  let isPlaying = false;
-  let djTimer = null;
-  let ttsActive = false;
-  let pendingSongIndex = -1;
-  let recommendPending = false;
-  let userHasInteracted = false; // true after first user gesture
-  let pendingTTSUrl = null; // saved TTS url from before first interaction
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem('timradio.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('timradio.' + k, JSON.stringify(v)); } catch {} },
+};
 
-  // ══════════════════════════════════════════
-  //  Canvas — Starfield + Firework Particles
-  // ══════════════════════════════════════════
-  const W = shell.offsetWidth || 380;
-  const H = shell.offsetHeight || 820;
-  const dpr = window.devicePixelRatio || 1;
-  mc.width = W * dpr; mc.height = H * dpr;
-  mc.style.width = W + 'px'; mc.style.height = H + 'px';
-  const ctx = mc.getContext('2d');
-  ctx.scale(dpr, dpr);
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+    body: opts.body && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body,
+  });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
 
-  let energy = 0.04;
+const fmt = (sec) => {
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+const clockOf = (ts) => {
+  const d = new Date(ts * 1000);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const durOf = (item) => {
+  const d = item?.duration;
+  if (typeof d === 'number') return d > 10000 ? Math.round(d / 1000) : d;
+  if (typeof d === 'string') {
+    if (/^\d+$/.test(d)) { const n = Number(d); return n > 10000 ? Math.round(n / 1000) : n; }
+    const m = d.match(/^(\d+):(\d+)$/);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+  }
+  return 0;
+};
+const artOf = (item) => {
+  if (!item) return '';
+  return item.cover || (S.covers.get(String(item.id))?.cover) || '';
+};
+const initialOf = (item) => (item?.name || '·').trim().slice(0, 1) || '·';
 
-  // ── Web Audio API — real-time frequency analysis ──
-  let audioCtx = null;
-  let analyser = null;
-  let freqData = null;
-  let audioSourceConnected = false;
+const PROG = [
+  { h: 0, n: '静音时刻', s: '无播报 · 纯音乐' },
+  { h: 6, n: '晨间序曲', s: '轻钢琴 · 环境' },
+  { h: 9, n: '上午工位', s: '华语 · 独立' },
+  { h: 12, n: '午后沙发', s: '轻爵士 · 城市流行' },
+  { h: 14, n: '下午茶', s: '民谣 · 器乐' },
+  { h: 18, n: '晚风练习', s: '轻爵士 · 城市流行' },
+  { h: 21, n: '深夜来信', s: '华语 · 民谣 · 钢琴' },
+];
 
-  function ensureAudioContext() {
-    if (audioCtx) return;
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 256;
-    analyser.smoothingTimeConstant = 0.75;
-    freqData = new Uint8Array(analyser.frequencyBinCount);
+const S = {
+  queue: [], idx: -1, current: null,
+  playing: false, loading: false, busy: false,
+  history: [], messages: [], stats: null, weather: null,
+  covers: new Map(), coverPending: new Set(),
+  lastSay: '', lastSayAt: 0, spoken: new Set(),
+  lastRecommendAt: 0,
+  speak: ls.get('speak', true), auto: ls.get('auto', true), volume: clamp(ls.get('vol', 0.62), 0, 1),
+  view: 'now',
+  lib: { offset: 0, query: '', total: 0, songs: [], loading: false, on: false },
+  logLoaded: false,
+  sheetOpen: false,
+  lyric: [],
+  lyricAt: -1,
+  libBusy: false,
+};
+
+const audio = new Audio();
+audio.preload = 'auto';
+audio.volume = S.volume;
+
+/* ---------------- ui plumbing ---------------- */
+let toastTimer;
+function toast(msg, ms = 2600) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), ms);
+}
+
+function note(text, at = Date.now()) {
+  S.lastSay = text || '';
+  S.lastSayAt = at;
+  $('#note').textContent = text || '电台已就绪。按播放开始，或者告诉 DJ 你想听什么。';
+  const d = new Date(at);
+  $('#noteTime').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+function titleClass(name = '') {
+  const len = [...String(name)].length;
+  return len > 14 ? 'title-3' : len > 8 ? 'title-2' : 'title-1';
+}
+
+/* ---------------- clock / weather / programme ---------------- */
+function tickClock() {
+  const d = new Date();
+  $('#clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  renderProgramme(d.getHours());
+}
+let lastHour = -1;
+function renderProgramme(hour = new Date().getHours()) {
+  if (hour === lastHour) return;
+  lastHour = hour;
+  let i = 0;
+  for (let k = 0; k < PROG.length; k++) if (hour >= PROG[k].h) i = k;
+  const cur = PROG[i], next = PROG[(i + 1) % PROG.length];
+  const prev = PROG[(i - 1 + PROG.length) % PROG.length];
+  const fmtH = (h) => `${String(h).padStart(2, '0')}:00`;
+  $('#progTop').innerHTML = `${esc(cur.n)} <b>${fmtH(cur.h)} — ${fmtH(next.h)}</b>`;
+  $('#progList').innerHTML = [
+    { ...prev, cls: '' },
+    { ...cur, cls: 'current' },
+    { ...next, cls: '' },
+  ].map(p => `<div class="slot ${p.cls}"><time>${fmtH(p.h)}</time><div class="sn">${esc(p.n)}<small>${p.cls === 'current' ? '正在播出 · ' : ''}${esc(p.s)}</small></div></div>`).join('');
+}
+async function loadWeather() {
+  try {
+    const w = await api('/api/weather');
+    S.weather = w;
+    const city = w.city || '佛山';
+    const temp = Math.round(Number(w.temp) || 0);
+    const hum = Number(w.humidity) || 0;
+    const feels = Math.round(Number(w.feels_like) || temp);
+    const wind = Number(w.wind) || 0;
+    $('#wx').innerHTML = `<span class="city">${esc(city.toUpperCase())}</span> <b>${esc(w.description || '—')} · ${temp}°C</b>`;
+    const byId = (id) => document.getElementById(id);
+    const night = String(w.icon || '').endsWith('n');
+    if (byId('wxCity')) byId('wxCity').textContent = `${city} · FOSHAN`;
+    if (byId('wxTemp')) byId('wxTemp').textContent = temp;
+    if (byId('wxCond')) byId('wxCond').textContent = `${w.description || '—'} / ${night ? 'NIGHT' : 'CLOUDY'}`;
+    if (byId('wxHum')) byId('wxHum').textContent = `${hum}%`;
+    if (byId('wxWind')) byId('wxWind').textContent = `${wind.toFixed(1)} m/s`;
+    if (byId('wxFeels')) byId('wxFeels').textContent = `${feels}°`;
+    if (byId('wxGauge')) { byId('wxGauge').style.setProperty('--wx', String(Math.max(0.08, Math.min(1, temp / 40)))); byId('wxGauge').classList.toggle('night', night); }
+    const hh = new Date().getHours();
+    const greet = hh < 5 ? '夜深了' : hh < 11 ? '早上好' : hh < 14 ? '中午好' : hh < 18 ? '下午好' : hh < 23 ? '晚上好' : '夜深了';
+    if (byId('aiGreeting')) byId('aiGreeting').textContent = `${greet}。今天${w.description || '—'}，湿度 ${hum}%，适合一点慢的。想听什么？`;
+  } catch {
+    $('#wx').innerHTML = 'FOSHAN <b>—</b>';
+  }
+}
+
+/* ---------------- views ---------------- */
+function route() {
+  const hash = location.hash.replace(/^#\/?/, '') || 'now';
+  const view = ['now', 'queue', 'library', 'log', 'settings'].includes(hash) ? hash : 'now';
+  S.view = view;
+  $$('[data-view]').forEach(el => { el.hidden = el.dataset.view !== view; });
+  $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === view));
+  $('#footer').style.display = '';
+  const content = $('#content'); if (content) content.scrollTop = 0;
+  if (view === 'queue') renderQueueFull();
+  if (view === 'library' && !S.lib.on) { S.lib.on = true; loadLibrary(true); }
+  if (view === 'log' && !S.logLoaded) loadLog();
+  if (view === 'settings') renderSettings();
+  renderMini();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+window.addEventListener('hashchange', route);
+
+/* ---------------- now playing ---------------- */
+function current() { return S.current; }
+
+function renderNow() {
+  const s = current();
+  const title = s?.name || '等待调频';
+  const artist = s?.artist || '—';
+  const album = s?.album || '';
+  const cover = artOf(s);
+
+  const t = $('#title');
+  t.textContent = title;
+  t.className = titleClass(title);
+  $('#artist').textContent = artist;
+  $('#album').textContent = album ? `— ${album}` : '';
+  $('#capArtist').textContent = artist && album ? `${artist} — ${album}` : (artist || 'TENDER NIGHT RADIO');
+  $('#capNo').textContent = s ? `NO. ${String((S.idx >= 0 ? S.idx : 0) + 1).padStart(3, '0')}` : 'NO. 001';
+  $('#credits').textContent = s
+    ? `专辑 · ${album || '私人电台'} · ${S.playing ? 'LIVE' : 'PAUSED'}`
+    : "TENDER NIGHT RADIO · 私人电台 · FM 108.0";
+
+  const art = $('.cover');
+  const img = $('#cover');
+  if (cover) {
+    art.classList.remove('no-cover');
+    img.src = cover;
+    img.alt = `${title} — ${artist}`;
+  } else {
+    art.classList.add('no-cover');
+    img.removeAttribute('src');
+    $('#artFallback span').textContent = initialOf(s);
   }
 
-  function connectAudioSource() {
-    if (audioSourceConnected) return;
-    try {
-      ensureAudioContext();
-      const source = audioCtx.createMediaElementSource(audio);
-      source.connect(analyser);
-      analyser.connect(audioCtx.destination);
-      audioSourceConnected = true;
-    } catch (e) { console.warn('[AudioCtx]', e.message); }
+  const dur = audio.duration || durOf(s);
+  $('#dur').textContent = dur ? fmt(dur) : '0:00';
+  if ($('#nowDur')) $('#nowDur').textContent = dur ? fmt(dur) : '0:00';
+  $('#lyricsBtn').hidden = !s;
+  renderPlayIcon();
+  document.title = s ? `${s.name} · ${s.artist} — Tender Night Radio` : "Tender Night Radio · 私人电台";
+  renderMini();
+  updateMediaSession();
+}
+
+function renderPlayIcon() {
+  const btn = $('#play');
+  const use = $('#play use');
+  use.setAttribute('href', S.playing ? '#i-pause' : '#i-play');
+  btn.setAttribute('aria-label', S.playing ? '暂停' : '播放');
+  btn.classList.toggle('loading', S.loading);
+  document.body.classList.toggle('playing', S.playing);
+  const mini = $('#miniPlay use');
+  mini.setAttribute('href', S.playing ? '#i-pause' : '#i-play');
+}
+
+function setProgress(cur, dur) {
+  const p = dur ? clamp(cur / dur, 0, 1) : 0;
+  $('#fill').style.width = `${p * 100}%`;
+  $('#knob').style.left = `${p * 100}%`;
+  if ($('#nowFill')) $('#nowFill').style.width = `${p * 100}%`;
+  if ($('#nowKnob')) $('#nowKnob').style.left = `${p * 100}%`;
+  $('#cur').textContent = fmt(cur);
+  $('#dur').textContent = dur ? fmt(dur) : '0:00';
+  if ($('#nowCur')) $('#nowCur').textContent = fmt(cur);
+  if ($('#nowDur')) $('#nowDur').textContent = dur ? fmt(dur) : '0:00';
+  const seek = $('#seek');
+  if (seek) {
+    if (dur) seek.max = String(dur);
+    if (document.activeElement !== seek) seek.value = String(cur);
   }
+  if (S.sheetOpen) syncLyrics(cur);
+}
 
-  function getAudioEnergy() {
-    if (!analyser || !freqData) return 0;
-    analyser.getByteFrequencyData(freqData);
-    // weighted average: bass has more weight
-    let sum = 0, weight = 0;
-    const len = freqData.length;
-    for (let i = 0; i < len; i++) {
-      const w = 1 - (i / len) * 0.7; // bass bins get higher weight
-      sum += freqData[i] * w;
-      weight += w;
-    }
-    return (sum / weight) / 255; // normalized 0-1
-  }
+/* ---------------- queue ---------------- */
+function upcoming() {
+  if (S.idx < 0) return S.queue.map((s, i) => ({ s, i }));
+  return S.queue.slice(S.idx + 1).map((s, k) => ({ s, i: S.idx + 1 + k }));
+}
 
-  // Stars
-  const stars = Array.from({length: 140}, () => ({
-    x: Math.random() * W,
-    y: Math.random() * H,
-    r: Math.random() * 1.1 + 0.3,
-    a: Math.random() * 0.5 + 0.12,
-    twinkleSpeed: 0.5 + Math.random() * 2,
-    twinkleOffset: Math.random() * Math.PI * 2
-  }));
+function queueMeta() {
+  const list = upcoming();
+  const total = list.reduce((n, { s }) => n + durOf(s), 0);
+  return `${list.length} TRACKS${total ? ` · ${Math.round(total / 60)} MIN` : ''}`;
+}
 
-  // Firework particles
-  const PARTICLE_COUNT = 200;
-  const particles = Array.from({length: PARTICLE_COUNT}, () => ({
-    angle: Math.random() * Math.PI * 2,
-    baseR: 20 + Math.random() * 65,
-    speed: 0.3 + Math.random() * 0.7,
-    size: 0.8 + Math.random() * 2.5,
-    hue: 190 + Math.random() * 40,
-    life: Math.random() * Math.PI * 2,
-    trail: []
-  }));
+function coverStyle(item, cls = 'thumb') {
+  const url = artOf(item);
+  return `<div class="${cls}"${url ? ` style="background-image:url('${esc(url)}')"` : ''}>${url ? '' : `<span>${esc(initialOf(item))}</span>`}</div>`;
+}
 
-  // Nebula blobs
-  const blobs = [
-    { ox: 0.2, oy: 0.15, r: 0.28, c: [15, 30, 80, 0.16] },
-    { ox: 0.8, oy: 0.55, r: 0.22, c: [10, 50, 100, 0.10] },
-    { ox: 0.5, oy: 0.80, r: 0.25, c: [20, 40, 90, 0.08] },
-  ];
+function trackHtml(item, i, n, opts = {}) {
+  const isCur = i === S.idx;
+  const dur = durOf(item);
+  return `<li class="track${isCur ? ' current' : ''}" data-i="${i}" data-act="play">
+    <span class="no">${String(n).padStart(2, '0')}</span>
+    ${coverStyle(item)}
+    <div class="tinfo"><div class="tn">${esc(item.name || '—')}${isCur && opts.now ? '<span class="nowtag">NOW</span>' : ''}</div><div class="ta">${esc(item.artist || '—')}${item.album ? ` · ${esc(item.album)}` : ''}</div></div>
+    <span class="dur">${dur ? fmt(dur) : '—'}</span>
+    ${opts.remove ? `<button class="rm" data-act="rm" data-i="${i}" aria-label="移除"><svg><use href="#i-close"/></svg></button>` : ''}
+  </li>`;
+}
 
-  const vizCX = W / 2;
-  const vizCY = 180;
+function renderQueue() {
+  const list = upcoming();
+  $('#queue').innerHTML = list.slice(0, 6).map(({ s, i }, k) => trackHtml(s, i, k + 1, { remove: true })).join('')
+    || `<li class="queue-empty">队列空了。按「再排一批」，让 DJ 继续。</li>`;
+  $('#qmeta').textContent = queueMeta();
+  $('#libCount').textContent = S.stats ? S.stats.total.toLocaleString('en-US') : '—';
+  $('#updated').textContent = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  if (S.view === 'queue') renderQueueFull();
+  saveQueue();
+}
 
-  // Main render loop
-  function draw() {
-    const t = Date.now() / 1000;
-    const realEnergy = isPlaying ? getAudioEnergy() : 0;
-    const targetEnergy = isPlaying ? Math.max(0.08, realEnergy) : 0.04;
-    energy += (targetEnergy - energy) * 0.18;
+function renderQueueFull() {
+  const total = S.queue.length;
+  const dur = S.queue.reduce((n, s) => n + durOf(s), 0);
+  $('#queueSub').textContent = total ? `${total} 首待播 · 约 ${Math.round(dur / 60)} 分钟` : '队列是空的。';
+  $('#queueTotal').textContent = total;
+  $('#queueDur').textContent = total ? `总时长 ${fmt(dur)}` : '—';
+  $('#queueEmpty').hidden = total > 0;
+  $('#queueFull').innerHTML = S.queue.map((s, i) => trackHtml(s, i, i + 1, { remove: true, now: true })).join('');
+  $('#queueFull').style.display = total ? '' : 'none';
+}
 
-    ctx.fillStyle = '#06091a';
-    ctx.fillRect(0, 0, W, H);
+function saveQueue() {
+  ls.set('queue', { q: S.queue, i: S.idx, t: Date.now() });
+}
 
-    // Nebula
-    blobs.forEach(b => {
-      const g = ctx.createRadialGradient(b.ox * W, b.oy * H, 0, b.ox * W, b.oy * H, b.r * H);
-      g.addColorStop(0, `rgba(${b.c.join(',')})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    });
-
-    // Stars
-    stars.forEach(s => {
-      const twinkle = 0.6 + 0.4 * Math.sin(t * s.twinkleSpeed + s.twinkleOffset);
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(160,210,240,${(s.a * twinkle).toFixed(2)})`;
-      ctx.fill();
-    });
-
-    // Core outer glow
-    const glowR = 25 + energy * 50;
-    const cg = ctx.createRadialGradient(vizCX, vizCY, 0, vizCX, vizCY, glowR);
-    cg.addColorStop(0, `rgba(110,193,228,${(0.2 + energy * 0.35).toFixed(2)})`);
-    cg.addColorStop(0.5, `rgba(50,130,200,${(0.06 + energy * 0.12).toFixed(2)})`);
-    cg.addColorStop(1, 'rgba(6,9,26,0)');
-    ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.arc(vizCX, vizCY, glowR, 0, Math.PI * 2); ctx.fill();
-
-    // Core ball
-    const coreR = 5 + energy * 9;
-    const cg2 = ctx.createRadialGradient(vizCX, vizCY, 0, vizCX, vizCY, coreR);
-    cg2.addColorStop(0, `rgba(210,235,255,${(0.8 + energy * 0.2).toFixed(2)})`);
-    cg2.addColorStop(0.6, `rgba(110,193,228,${(0.4 + energy * 0.3).toFixed(2)})`);
-    cg2.addColorStop(1, 'rgba(40,100,160,0)');
-    ctx.fillStyle = cg2;
-    ctx.beginPath(); ctx.arc(vizCX, vizCY, coreR, 0, Math.PI * 2); ctx.fill();
-
-    // Particles
-    particles.forEach(p => {
-      p.life += p.speed * 0.03;
-      const wave = Math.sin(p.life + t * p.speed * 2) * 0.5
-                 + Math.sin(p.life * 2.3 + t * 1.7) * 0.3
-                 + Math.sin(p.life * 0.7 + t * 3.1) * 0.2;
-      const stretch = 0.25 + (0.5 + wave * 0.5) * energy;
-      const dist = p.baseR * stretch + (energy > 0.55 ? (energy - 0.55) * 50 * Math.random() : 0);
-      const wobble = Math.sin(t * 1.5 + p.angle * 3) * 0.05;
-      const a = p.angle + wobble + t * 0.06;
-      const px = vizCX + Math.cos(a) * dist;
-      const py = vizCY + Math.sin(a) * dist;
-
-      p.trail.push({ x: px, y: py });
-      if (p.trail.length > 5) p.trail.shift();
-
-      if (p.trail.length > 1) {
-        for (let i = 1; i < p.trail.length; i++) {
-          const ta = (i / p.trail.length) * 0.25 * energy;
-          ctx.beginPath();
-          ctx.moveTo(p.trail[i - 1].x, p.trail[i - 1].y);
-          ctx.lineTo(p.trail[i].x, p.trail[i].y);
-          ctx.strokeStyle = `hsla(${p.hue},70%,70%,${ta.toFixed(2)})`;
-          ctx.lineWidth = p.size * 0.4;
-          ctx.stroke();
+async function ensureCovers(items) {
+  const ids = [...new Set(items.map(it => String(it?.id || '')).filter(id => id && !S.covers.has(id) && !S.coverPending.has(id)))].slice(0, 80);
+  if (!ids.length) return;
+  ids.forEach(id => S.coverPending.add(id));
+  try {
+    const data = await api(`/api/covers?ids=${encodeURIComponent(ids.join(','))}`);
+    for (const [id, meta] of Object.entries(data || {})) {
+      if (!meta) continue;
+      S.covers.set(String(id), meta);
+      for (const item of [...S.queue, S.current, ...S.history, ...S.lib.songs]) {
+        if (item && String(item.id) === String(id)) {
+          if (!item.cover && meta.cover) item.cover = meta.cover;
+          if (!item.album && meta.album) item.album = meta.album;
+          if (!item.artist && meta.artist) item.artist = meta.artist;
+          if (!durOf(item) && meta.duration) item.duration = meta.duration;
         }
       }
-
-      const alpha = (0.25 + energy * 0.6) * (0.6 + wave * 0.4);
-      const sz = p.size * (0.4 + energy * 0.9);
-      ctx.beginPath(); ctx.arc(px, py, sz, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${p.hue},75%,72%,${Math.max(0, alpha).toFixed(2)})`;
-      ctx.fill();
-
-      if (energy > 0.6 && Math.random() < energy * 0.12) {
-        ctx.beginPath(); ctx.arc(px, py, sz * 2.8, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${p.hue},80%,80%,${(0.04 + energy * 0.06).toFixed(2)})`;
-        ctx.fill();
-      }
-    });
-
-    // Core rays at high energy
-    if (isPlaying && energy > 0.45) {
-      for (let i = 0; i < 8; i++) {
-        const ra = (i / 8) * Math.PI * 2 + t * 0.15;
-        const rLen = 12 + energy * 50;
-        ctx.beginPath();
-        ctx.moveTo(vizCX + Math.cos(ra) * (coreR + 2), vizCY + Math.sin(ra) * (coreR + 2));
-        ctx.lineTo(vizCX + Math.cos(ra) * rLen, vizCY + Math.sin(ra) * rLen);
-        ctx.strokeStyle = `rgba(130,205,240,${(0.04 + energy * 0.07).toFixed(2)})`;
-        ctx.lineWidth = 0.7;
-        ctx.stroke();
-      }
     }
-
-    requestAnimationFrame(draw);
+  } catch (e) {
+    console.warn('covers', e.message);
+  } finally {
+    ids.forEach(id => S.coverPending.delete(id));
   }
-  draw();
+  renderNow(); renderQueue(); renderRecent(); if (S.lib.on) renderLibrary(); if (S.view === 'log') renderLog();
+}
 
-  // ══════════════════════════════════════════
-  //  WebSocket
-  // ══════════════════════════════════════════
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-    if (msg.type === 'now-playing') updateDisplay(msg.data);
-    if (msg.type === 'vip-expired') {
-      showDJSay('VIP 登录已过期，歌曲只能试听 30 秒。请访问 http://localhost:3001/qr-login 重新扫码登录。');
-      return;
+/* ---------------- recent ---------------- */
+function renderRecent() {
+  const rows = S.history.slice(0, 4);
+  const list = $('#recentList');
+  if (!list) return;
+  list.innerHTML = rows.length ? rows.map((r, i) => `
+    <div class="ri" data-ri="${i}">
+      <div class="th">${r.cover ? `<img src="${esc(r.cover)}" alt="" loading="lazy">` : `<span>${esc(initialOf(r))}</span>`}</div>
+      <div class="tx"><div class="tn">${esc(r.name || r.song_name || '—')}</div><div class="tm">${clockOf(r.at || r.played_at || 0)}</div></div>
+    </div>`).join('') : '<div class="empty" style="grid-column:1/-1">还没有播出记录</div>';
+}
+
+/* ---------------- programme ---------------- */
+function renderStats() {
+  if (!S.stats) return;
+  $('#libCount').textContent = S.stats.total.toLocaleString('en-US');
+  const st = $('#libStats');
+  if (st) {
+    st.innerHTML = [
+      [S.stats.total, '歌曲'],
+      [S.stats.artists, '艺人'],
+      [S.stats.albums, '专辑'],
+      [S.stats.plays, '播放'],
+    ].map(([v, k]) => `<div class="stat"><b>${Number(v || 0).toLocaleString('en-US')}</b><span>${k}</span></div>`).join('');
+  }
+  const chips = $('#artistChips');
+  if (chips) {
+    chips.innerHTML = (S.stats.topArtists || []).slice(0, 10).map(a => `<button class="chip" data-artist="${esc(a.artist)}">${esc(a.artist)} <em>${a.cnt}</em></button>`).join('');
+  }
+}
+
+/* ---------------- mini player ---------------- */
+function renderMini() {
+  const s = current();
+  const mini = $('#mini');
+  if (!s || S.view === 'now') { mini.classList.remove('on'); return; }
+  mini.classList.add('on');
+  $('#miniTitle').textContent = s.name || '—';
+  $('#miniArtist').textContent = s.artist || '—';
+  const img = $('#miniCover');
+  const cover = artOf(s);
+  if (cover) { img.src = cover; img.style.display = ''; } else img.style.display = 'none';
+  const use = $('#miniPlay use');
+  use.setAttribute('href', S.playing ? '#i-pause' : '#i-play');
+}
+
+/* ---------------- audio ---------------- */
+async function resolveUrl(item) {
+  const data = await api(`/api/song-url/${encodeURIComponent(item.id)}`);
+  if (!data.url) throw new Error('没有播放链接');
+  return String(data.url).replace(/^http:\/\//, 'https://');
+}
+
+let playToken = 0;
+async function playIndex(i, { autoplay = true } = {}) {
+  const item = S.queue[i];
+  if (!item) return;
+  const token = ++playToken;
+  S.idx = i;
+  S.current = item;
+  S.loading = true;
+  renderNow(); renderQueue(); saveQueue();
+  let url;
+  try {
+    url = await resolveUrl(item);
+  } catch (e) {
+    url = `/api/stream/${encodeURIComponent(item.id)}`;
+  }
+  if (token !== playToken) return;
+  audio.src = url;
+  audio.load();
+  if (autoplay) {
+    try {
+      await audio.play();
+    } catch (e) {
+      // Autoplay blocked or stream failed: fall back to the local proxy once.
+      if (!String(audio.src).includes('/api/stream/')) {
+        audio.src = `/api/stream/${encodeURIComponent(item.id)}`;
+        try { await audio.play(); } catch (e2) { toast('播放失败，换一首试试'); }
+      }
     }
-    if (msg.type === 'briefing' || msg.type === 'suggest') {
-      if (msg.say) showDJSay(msg.say);
-      if (msg.audio && userHasInteracted) playTTS(msg.audio);
-      else if (msg.audio) pendingTTSUrl = msg.audio;
-      if (msg.play?.length) addToQueueFromNames(msg.play);
-    }
-    // 'recommend' is handled by the fetch response in checkAutoRecommend, skip WS to avoid double-processing
+  }
+  S.loading = false;
+  renderNow();
+  if (token === playToken) {
+    api('/api/played', {
+      method: 'POST',
+      body: { id: item.id, name: item.name, artist: item.artist, album: item.album || '', duration: durOf(item) },
+    }).catch(() => {});
+    prefetchNext();
+    maybeAutoRecommend();
+  }
+}
+
+let prefetchFor = '';
+function prefetchNext() {
+  const next = S.queue[S.idx + 1];
+  if (!next || prefetchFor === String(next.id)) return;
+  prefetchFor = String(next.id);
+  fetch(`/api/song-url/${encodeURIComponent(next.id)}`).catch(() => {});
+}
+
+function togglePlay() {
+  if (!current()) {
+    if (S.queue.length) playIndex(0);
+    else fetchRecommend({ replace: true, autoplay: true });
+    return;
+  }
+  if (audio.paused) {
+    if (!audio.src) { playIndex(S.idx >= 0 ? S.idx : 0); return; }
+    audio.play().then(() => {
+      if (S.lastSay && !S.spoken.has(S.lastSay)) speak(S.lastSay);
+    }).catch(() => toast('无法播放，检查网络或曲库'));
+  } else {
+    audio.pause();
+  }
+}
+
+function playNext(auto = false) {
+  if (!S.queue.length) { if (auto) fetchRecommend({ replace: true, autoplay: true }); return; }
+  const next = S.idx + 1;
+  if (next < S.queue.length) playIndex(next);
+  else if (auto) {
+    fetchRecommend({ replace: true, autoplay: true });
+  } else playIndex(0);
+}
+function playPrev() {
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  if (!S.queue.length) return;
+  const prev = S.idx > 0 ? S.idx - 1 : S.queue.length - 1;
+  playIndex(prev);
+}
+
+function maybeAutoRecommend() {
+  if (!S.auto) return;
+  const left = S.queue.length - (S.idx + 1);
+  if (left <= 2 && !S.busy) fetchRecommend({ replace: false, autoplay: false, silent: true });
+}
+
+/* ---------------- TTS ---------------- */
+let ttsAudio = null;
+async function speak(text) {
+  if (!S.speak || !text || !S.speakReady) return;
+  const key = text.slice(0, 80);
+  if (S.spoken.has(key)) return;
+  S.spoken.add(key);
+  try {
+    const { audio: url } = await api('/api/tts', { method: 'POST', body: { text } });
+    if (!url) return;
+    if (!ttsAudio) ttsAudio = new Audio();
+    ttsAudio.src = url;
+    ttsAudio.volume = 1;
+    const baseVol = S.volume;
+    audio.volume = baseVol * 0.22;
+    ttsAudio.onended = () => { audio.volume = baseVol; };
+    ttsAudio.onerror = () => { audio.volume = baseVol; };
+    await ttsAudio.play().catch(() => { audio.volume = baseVol; });
+  } catch (e) {
+    console.warn('tts', e.message);
+  }
+}
+
+/* ---------------- recommend / resolve ---------------- */
+function mapSong(x) {
+  if (!x) return null;
+  return {
+    id: String(x.id || x.song_id),
+    name: x.name || x.song_name || '',
+    artist: x.artist || '',
+    album: x.album || '',
+    duration: x.duration || 0,
+    cover: x.cover || '',
+    source: x.source || '',
   };
+}
 
-  // Auto-recommend: request new batch when queue is running low
-  function checkAutoRecommend() {
-    const remaining = queue.length - currentIndex - 1;
-    if (remaining <= 2 && !recommendPending) {
-      recommendPending = true;
-      console.log('[auto-recommend] queue low, requesting new batch');
-      fetch('/api/recommend', { method: 'POST' })
-        .then(r => r.json())
-        .then(data => {
-          recommendPending = false;
-          if (data.say) showDJSay(data.say);
-          if (data.audio && userHasInteracted) playTTS(data.audio);
-          else if (data.audio) pendingTTSUrl = data.audio;
-          if (data.play?.length) addToQueueFromNames(data.play);
-        })
-        .catch(() => { recommendPending = false; });
-    }
+async function resolveNames(names) {
+  const list = (names || []).map(n => typeof n === 'string' ? n : (n.name ? `${n.name} - ${n.artist}` : '')).filter(Boolean);
+  if (!list.length) return [];
+  try {
+    const rows = await api('/api/resolve', { method: 'POST', body: { names: list } });
+    return (rows || []).map(mapSong).filter(Boolean);
+  } catch (e) {
+    console.warn('resolve', e.message);
+    return [];
   }
+}
 
-  // ══════════════════════════════════════════
-  //  Audio Events
-  // ══════════════════════════════════════════
-  audio.addEventListener('timeupdate', () => {
-    if (!audio.duration) return;
-    progressFill.style.width = (audio.currentTime / audio.duration * 100) + '%';
-    timeCurrent.textContent = fmt(audio.currentTime);
-    timeTotal.textContent = fmt(audio.duration);
-  });
-  audio.addEventListener('ended', () => {
-    // Only advance if the song actually played a meaningful duration (>30s)
-    // to avoid skipping on stream errors
-    if (audio.duration && audio.currentTime > 30) {
-      next();
-      checkAutoRecommend();
-    } else if (audio.duration && audio.currentTime > 0) {
-      // Short play = likely stream cut off, retry same song
-      console.warn('[audio] song ended early at', fmt(audio.currentTime), '/', fmt(audio.duration), '— retrying');
-      const idx = currentIndex;
-      setTimeout(() => playSong(idx), 1000);
+async function fetchRecommend({ replace = false, autoplay = false, silent = false } = {}) {
+  if (S.busy) return;
+  S.busy = true;
+  S.lastRecommendAt = Date.now();
+  try {
+    if (!silent) toast('DJ 正在排歌…', 1600);
+    const data = await api('/api/recommend', { method: 'POST', body: {} });
+    const items = (Array.isArray(data.items) && data.items.length) ? data.items : await resolveNames(data.play);
+    if (!items.length) { toast('没有排到歌，再试一次'); return; }
+    if (replace) {
+      S.queue = items;
+      S.idx = -1;
+      S.current = null;
+    } else {
+      const seen = new Set(S.queue.map(s => String(s.id)));
+      S.queue.push(...items.filter(s => !seen.has(String(s.id))));
     }
-  });
-  audio.addEventListener('error', (e) => {
-    console.error('[audio] error:', e);
-    // Don't auto-skip on error, just log it
-  });
-  audio.addEventListener('play', () => {
-    isPlaying = true;
-    connectAudioSource();
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-    btnPlay.querySelector('.icon-play').style.display = 'none';
-    btnPlay.querySelector('.icon-pause').style.display = '';
-    playTxt.textContent = 'Pause';
-    onAirBadge.classList.remove('idle');
-  });
-  audio.addEventListener('pause', () => {
-    isPlaying = false;
-    btnPlay.querySelector('.icon-play').style.display = '';
-    btnPlay.querySelector('.icon-pause').style.display = 'none';
-    playTxt.textContent = 'Play';
-    onAirBadge.classList.add('idle');
-  });
-  onAirBadge.classList.add('idle');
-
-  progressBar.addEventListener('click', (e) => {
-    const pct = (e.clientX - progressBar.getBoundingClientRect().left) / progressBar.offsetWidth;
-    if (audio.duration) audio.currentTime = pct * audio.duration;
-  });
-
-  // ── Controls ──
-  btnPlay.addEventListener('click', () => {
-    userHasInteracted = true;
-    if (isPlaying) { audio.pause(); return; }
-    // If there's a saved DJ intro from before first interaction, play it first
-    if (pendingTTSUrl) {
-      const url = pendingTTSUrl;
-      pendingTTSUrl = null;
-      // Set pending song so music starts after TTS
-      if (queue.length && currentIndex < 0) pendingSongIndex = 0;
-      playTTS(url);
-    } else if (audio.src && currentIndex >= 0) {
-      audio.play().catch(console.error);
-    } else if (queue.length) {
-      playSong(currentIndex >= 0 ? currentIndex : 0);
+    note(data.say || '');
+    if (S.view === 'now') { /* keep layout stable */ }
+    if (replace && !current()) {
+      S.idx = 0; S.current = S.queue[0];
+    } else if (!current()) {
+      S.idx = 0; S.current = S.queue[0];
     }
-  });
-  btnPrev.addEventListener('click', () => { userHasInteracted = true; if (currentIndex > 0) playSong(currentIndex - 1); });
-  btnNext.addEventListener('click', () => { userHasInteracted = true; next(); });
-  function next() { if (currentIndex < queue.length - 1) playSong(currentIndex + 1); }
+    renderNow(); renderQueue(); renderQueueFull(); saveQueue();
+    ensureCovers([...S.queue, ...S.history]);
+    if (replace && autoplay) playIndex(0);
+    if (S.speak && S.speakReady) speak(data.say || '');
+    if (!silent) toast(`已排入 ${items.length} 首`, 1800);
+    if (S.view === 'queue') renderQueueFull();
+  } catch (e) {
+    console.error(e);
+    toast(`推荐失败：${e.message}`);
+  } finally {
+    S.busy = false;
+  }
+}
 
-  // ══════════════════════════════════════════
-  //  TTS (separate Audio object)
-  // ══════════════════════════════════════════
-  function playTTS(url) {
-    ttsActive = true;
-    const wasPlaying = !audio.paused;
-    if (wasPlaying) audio.pause();
+/* ---------------- chat ---------------- */
+let chatBusy = false;
+async function sendChat(text) {
+  text = String(text || '').trim();
+  if (!text || chatBusy) return;
+  chatBusy = true;
+  const input = $('#askInput');
+  if (input) input.value = '';
+  note('DJ 正在想…', Date.now());
+  try {
+    const data = await api('/api/chat', { method: 'POST', body: { message: text } });
+    if (data.say) { note(data.say); speak(data.say); if ($('#aiGreeting')) $('#aiGreeting').textContent = data.say; }
+    const items = (Array.isArray(data.items) && data.items.length) ? data.items : await resolveNames(data.play);
+    if (items.length) {
+      const ids = new Set(items.map(s => String(s.id)));
+      if (current() && ids.has(String(current().id))) {
+        S.queue.splice(S.idx + 1, 0, ...items.filter(s => String(s.id) !== String(current().id)));
+      } else {
+        S.queue = S.queue.filter(s => !ids.has(String(s.id)));
+        S.queue.splice(Math.max(0, S.idx + 1), 0, ...items);
+      }
+      renderQueue(); renderQueueFull(); saveQueue();
+      ensureCovers(items);
+      if (!current()) { S.idx = 0; S.current = S.queue[0]; renderNow(); }
+      toast(`DJ 把 ${items.map(s => s.name).join('、')} 排在下一首`, 2600);
+    }
+    S.messages.push({ role: 'user', content: text, created_at: Date.now() / 1000 });
+    if (data.say) S.messages.push({ role: 'assistant', content: data.say, created_at: Date.now() / 1000 });
+    if (S.view === 'log') renderLog();
+  } catch (e) {
+    note(`我没听清：${e.message}`);
+  } finally {
+    chatBusy = false;
+  }
+}
 
-    const tts = new Audio(url);
-    tts.play().catch(() => { ttsActive = false; });
+/* ---------------- library ---------------- */
+function mapLib(row) {
+  return { id: String(row.song_id), name: row.song_name, artist: row.artist, album: row.album || '', duration: row.duration || 0, cover: '' };
+}
 
-    tts.onended = () => {
-      ttsActive = false;
-      if (pendingSongIndex >= 0) {
-        const idx = pendingSongIndex;
-        pendingSongIndex = -1;
-        playSong(idx);
-      } else if (wasPlaying && audio.src) {
-        audio.play().catch(console.error);
+async function loadLibrary(reset) {
+  if (S.libBusy) return;
+  S.libBusy = true;
+  if (reset) { S.lib.offset = 0; S.lib.songs = []; S.lib.total = 0; }
+  const q = S.lib.query;
+  const url = `/api/library?limit=40&offset=${S.lib.offset}${q ? `&keyword=${encodeURIComponent(q)}` : ''}`;
+  try {
+    const data = await api(url);
+    const rows = (data.songs || []).map(mapLib);
+    const seen = new Set(S.lib.songs.map(s => s.id));
+    S.lib.songs.push(...rows.filter(s => !seen.has(s.id)));
+    S.lib.total = data.total || S.lib.songs.length;
+    S.lib.offset += rows.length;
+    renderLibrary();
+    ensureCovers(S.lib.songs);
+  } catch (e) {
+    toast(`曲库读取失败：${e.message}`);
+  } finally {
+    S.libBusy = false;
+  }
+}
+
+function renderLibrary() {
+  const list = $('#libList');
+  if (!list) return;
+  const q = S.lib.query;
+  $('#libTitle').textContent = q ? `“${q}” 的结果` : '2,052 首，装得下所有情绪';
+  $('#libSub').textContent = q ? `${S.lib.total} 个匹配` : '按歌名、艺人或专辑搜索。';
+  $('#libEmpty').hidden = S.lib.songs.length > 0;
+  list.innerHTML = S.lib.songs.map((s, i) => trackHtml(s, -1, i + 1)).join('');
+  // Library rows carry no queue index; use a separate data attribute.
+  $$('.lib-list .track', list.closest('section')).forEach((el, i) => { el.dataset.lib = String(i); delete el.dataset.i; });
+  $('#libMeta').textContent = `SHOWING ${S.lib.songs.length} / ${S.lib.total}`;
+  $('#libMore').style.display = S.lib.songs.length >= S.lib.total ? 'none' : '';
+}
+
+/* ---------------- log ---------------- */
+async function loadLog() {
+  S.logLoaded = true;
+  try {
+    const [hist, msgs] = await Promise.all([
+      api('/api/history?limit=80').catch(() => []),
+      api('/api/messages?limit=60').catch(() => []),
+    ]);
+    S.history = (hist || []).map(r => ({ id: String(r.song_id), name: r.song_name, artist: r.artist, at: r.played_at, source: r.source }));
+    S.messages = Array.isArray(msgs) ? msgs : [];
+    renderLog();
+    renderRecent();
+    ensureCovers(S.history);
+  } catch (e) {
+    toast(`记录读取失败：${e.message}`);
+  }
+}
+
+function renderLog() {
+  const list = $('#logList');
+  if (!list) return;
+  list.innerHTML = S.history.map((r, i) => `<li class="track" data-act="log" data-i="${i}">
+    <span class="no">${r.at ? clockOf(r.at) : '—'}</span>
+    ${coverStyle(r)}
+    <div class="tinfo"><div class="tn">${esc(r.name || '—')}</div><div class="ta">${esc(r.artist || '—')}</div></div>
+    <span class="dur">${esc(r.source === 'ncm' ? 'NCM' : (r.source || 'PLAY'))}</span>
+  </li>`).join('') || `<li class="empty"><p>还没有播出记录。</p></li>`;
+  const chat = $('#chatLog');
+  chat.innerHTML = S.messages.map(m => `<div class="bubble ${m.role === 'user' ? 'me' : ''}">
+    <div class="meta">${m.role === 'user' ? 'YOU' : 'DJ · AI DJ'}${m.created_at ? ` · ${clockOf(m.created_at)}` : ''}</div>
+    <p>${esc(m.content || '')}</p>
+  </div>`).join('') || `<div class="bubble"><div class="meta">DJ · AI DJ</div><p>还没有说过话。</p></div>`;
+}
+
+/* ---------------- settings ---------------- */
+function renderSettings() {
+  if (!S.stats) return;
+  $('#setLib').textContent = Number(S.stats.total || 0).toLocaleString('en-US');
+  $('#setPlays').textContent = Number(S.stats.plays || 0).toLocaleString('en-US');
+  $('#setSpeak').checked = S.speak;
+  $('#setAuto').checked = S.auto;
+  const aiState = $('#aiState'); if (aiState) aiState.textContent = S.speak ? 'ON' : 'OFF';
+  const aiCtl = $('#aiCtl'); if (aiCtl) aiCtl.classList.toggle('off', !S.speak);
+  const deckAi = $('#ttsToggle'); if (deckAi) deckAi.checked = S.speak;
+  $('#setVol').value = Math.round(S.volume * 100);
+  $('#setVolVal').textContent = Math.round(S.volume * 100);
+  const login = $('#loginLink');
+  if (login) login.href = `${location.protocol}//${location.hostname}:3001/qr-login`;
+}
+
+/* ---------------- media session ---------------- */
+function updateMediaSession() {
+  if (!('mediaSession' in navigator) || !current()) return;
+  const s = current();
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: s.name || '',
+      artist: s.artist || '',
+      album: s.album || "Tender Night Radio",
+      artwork: artOf(s) ? [{ src: artOf(s), sizes: '320x320', type: 'image/jpeg' }] : [],
+    });
+  } catch {}
+}
+
+/* ---------------- websocket ---------------- */
+let ws = null;
+function connectWS() {
+  try {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}`);
+    ws.onclose = () => setTimeout(connectWS, 4000);
+    ws.onerror = () => {};
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'now-playing' && m.data && m.data.playing !== false) {
+        const d = m.data;
+        if (current() && String(current().id) === String(d.id)) return;
+        const item = mapSong(d);
+        if (!S.queue.some(s => String(s.id) === String(d.id))) S.queue.unshift(item);
+        S.current = item;
+        renderNow(); renderQueue();
+      }
+      if (m.type === 'recommend' && Date.now() - S.lastRecommendAt > 15000) {
+        note(m.say || S.lastSay);
+        resolveNames(m.play).then(items => {
+          if (!items.length) return;
+          const seen = new Set(S.queue.map(s => String(s.id)));
+          S.queue.push(...items.filter(s => !seen.has(String(s.id))));
+          renderQueue(); renderQueueFull(); saveQueue(); ensureCovers(items);
+          toast(`DJ 从另一台设备排了 ${items.length} 首`, 2400);
+        });
+      }
+      if (m.type === 'vip-expired') {
+        toast('网易云登录可能过期了，去设置里重新登录', 4200);
       }
     };
+  } catch {}
+}
+
+/* ---------------- lyrics ---------------- */
+function parseLrc(text) {
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    const m = line.match(/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)/);
+    if (!m) continue;
+    const t = Number(m[1]) * 60 + Number(m[2]) + Number('0.' + (m[3] || 0));
+    const content = (m[4] || '').trim();
+    if (!content) continue;
+    if (/^(作词|作曲|编曲|制作人?|出品|监制|词|曲)\s*[:：]/.test(content)) continue;
+    out.push({ t, text: content });
   }
+  return out.sort((a, b) => a.t - b.t);
+}
 
-  // ══════════════════════════════════════════
-  //  Play Song
-  // ══════════════════════════════════════════
-  async function playSong(index) {
-    const song = queue[index];
-    if (!song) return;
-    currentIndex = index;
-    updateDisplay(song);
-    renderQueue();
+async function openLyrics() {
+  const s = current();
+  if (!s) return;
+  $('#lyricsSheet').hidden = false;
+  S.sheetOpen = true;
+  $('#lyricsSong').textContent = `${s.name || ''}${s.artist ? ` · ${s.artist}` : ''}`;
+  $('#lyricsBody').innerHTML = `<div class="lyr cur">正在载入歌词…</div>`;
+  try {
+    const data = await api(`/api/lyrics/${encodeURIComponent(s.id)}`);
+    S.lyric = parseLrc(data.lyric);
+    if (!S.lyric.length) { $('#lyricsBody').innerHTML = `<div class="lyr cur">这首歌没有歌词。</div>`; return; }
+    $('#lyricsBody').innerHTML = S.lyric.map((l, i) => `<div class="lyr" data-i="${i}">${esc(l.text)}</div>`).join('');
+    S.lyricAt = -1;
+    syncLyrics(audio.currentTime);
+  } catch (e) {
+    $('#lyricsBody').innerHTML = `<div class="lyr cur">歌词加载失败：${esc(e.message)}</div>`;
+  }
+}
 
-    if (ttsActive) {
-      pendingSongIndex = index;
+function syncLyrics(t) {
+  if (!S.sheetOpen || !S.lyric.length) return;
+  let idx = -1;
+  for (let i = 0; i < S.lyric.length; i++) if (t >= S.lyric[i].t - 0.25) idx = i;
+  if (idx < 0 && S.lyric.length) idx = 0;
+  if (idx === S.lyricAt) return;
+  S.lyricAt = idx;
+  $$('#lyricsBody .lyr').forEach((el, i) => {
+    el.classList.toggle('cur', i === idx);
+    if (i === idx) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
+
+/* ---------------- VU ---------------- */
+function initVU() {
+  const vu = $('#vu');
+  if (!vu || vu.children.length) return;
+  vu.innerHTML = Array.from({ length: 64 }, () => '<i></i>').join('');
+}
+let vuRaf;
+function animateVU() {
+  cancelAnimationFrame(vuRaf);
+  const bars = $$('#vu i');
+  if (!bars.length) return;
+  let t = 0;
+  bars.forEach(b => { if (!b.style.height) b.style.height = '4px'; });
+  const loop = () => {
+    t += 0.05;
+    bars.forEach((b, i) => {
+      const live = S.playing;
+      const wave = 0.62 + 0.38 * Math.sin(t * 0.8 + i * 0.05);
+      const base = live ? 0.22 + 0.72 * Math.abs(Math.sin(t * 1.7 + i * 0.42)) * wave : 0.14 + 0.10 * Math.abs(Math.sin(t * 0.9 + i * 0.7));
+      const h = clamp(base * 100, 8, 96);
+      b.style.height = `${h}%`;
+      b.className = h > 82 ? 'hot' : h > 55 ? 'on' : '';
+    });
+    vuRaf = requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+/* ---------------- events ---------------- */
+function bind() {
+  $('#play').addEventListener('click', () => {
+    S.speakReady = true;
+    togglePlay();
+  });
+  $('#miniPlay').addEventListener('click', () => { S.speakReady = true; togglePlay(); });
+  $('#next').addEventListener('click', () => playNext());
+  $('#miniNext').addEventListener('click', () => playNext());
+  $('#prev').addEventListener('click', playPrev);
+
+  audio.addEventListener('play', () => { S.playing = true; renderNow(); });
+  audio.addEventListener('pause', () => { S.playing = false; renderNow(); });
+  audio.addEventListener('ended', () => { S.playing = false; playNext(true); });
+  audio.addEventListener('timeupdate', () => setProgress(audio.currentTime, audio.duration || durOf(current())));
+  audio.addEventListener('loadedmetadata', () => setProgress(audio.currentTime, audio.duration || durOf(current())));
+  audio.addEventListener('error', () => {
+    if (audio.src && !audio.src.includes('/api/stream/') && current()) {
+      audio.src = `/api/stream/${encodeURIComponent(current().id)}`;
+      audio.play().catch(() => {});
+    }
+  });
+
+  $('#seek').addEventListener('input', (e) => {
+    const dur = audio.duration || durOf(current());
+    if (dur) { audio.currentTime = Number(e.target.value); setProgress(audio.currentTime, dur); }
+  });
+
+  let lastVol = S.volume > 0 ? S.volume : 0.62;
+  const setVol = (v) => {
+    S.volume = clamp(v, 0, 1);
+    audio.volume = S.volume;
+    ls.set('vol', S.volume);
+    const pct = Math.round(S.volume * 100);
+    const vv = $('#volVal'); if (vv) vv.textContent = pct;
+    const vd = $('#volDeckVal'); if (vd) vd.textContent = pct;
+    const vr = $('#volRange'); if (vr) vr.value = pct;
+    const sv = $('#setVol'); if (sv) sv.value = pct;
+    const svv = $('#setVolVal'); if (svv) svv.textContent = pct;
+    const spk = $('#muteBtn');
+    if (spk) {
+      spk.classList.toggle('muted', S.volume === 0);
+      const use = spk.querySelector('use');
+      if (use) use.setAttribute('href', S.volume === 0 ? '#i-mute' : '#i-vol');
+      spk.title = S.volume === 0 ? '取消静音' : '静音';
+    }
+  };
+  setVol(S.volume);
+  const volRange = $('#volRange');
+  if (volRange) volRange.addEventListener('input', (e) => setVol(Number(e.target.value) / 100));
+  const muteBtn = $('#muteBtn');
+  if (muteBtn) muteBtn.addEventListener('click', () => {
+    if (S.volume > 0) { lastVol = S.volume; setVol(0); }
+    else setVol(lastVol || 0.62);
+  });
+
+  const syncAi = () => {
+    const on = !!S.speak;
+    const t = $('#ttsToggle'); if (t) t.checked = on;
+    const sp = $('#setSpeak'); if (sp) sp.checked = on;
+    const st = $('#aiState'); if (st) st.textContent = on ? 'ON' : 'OFF';
+    const ctl = $('#aiCtl'); if (ctl) ctl.classList.toggle('off', !on);
+  };
+  const setSpeakState = (on) => {
+    S.speak = !!on;
+    ls.set('speak', S.speak);
+    syncAi();
+    if (S.speak) { S.speakReady = true; speak(S.lastSay || '语音播报已开启。'); }
+  };
+  syncAi();
+  const ttsToggle = $('#ttsToggle');
+  if (ttsToggle) ttsToggle.addEventListener('change', (e) => setSpeakState(e.target.checked));
+
+  const deckBatch = $('#deckBatch');
+  if (deckBatch) deckBatch.addEventListener('click', () => { if (!S.busy) fetchRecommend({}); });
+
+  $('#askForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('#askInput').value); });
+  $('#moods').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mood]'); if (!b) return;
+    $$('.mood').forEach(m => m.classList.toggle('on', m === b));
+    setTimeout(() => b.classList.remove('on'), 1800);
+    sendChat(`我现在想听「${b.dataset.mood}」一点的感觉，给我排几首。`);
+  });
+
+  $('#tuner').addEventListener('click', () => {
+    S.speakReady = true;
+    fetchRecommend({ replace: true, autoplay: S.playing, silent: false });
+    toast('正在重新调频…', 1500);
+  });
+
+  $('#moreBtn').addEventListener('click', () => fetchRecommend({}));
+  $('#queueMore').addEventListener('click', () => fetchRecommend({}));
+  $('#queueEmptyBtn').addEventListener('click', () => fetchRecommend({ replace: true, autoplay: true }));
+  $('#queueClear').addEventListener('click', () => {
+    S.queue = []; S.idx = -1; S.current = null;
+    audio.pause(); audio.removeAttribute('src'); audio.load();
+    renderNow(); renderQueue(); renderQueueFull(); saveQueue();
+    toast('队列已清空');
+  });
+
+  $('#queue').addEventListener('click', onTrackClick);
+  $('#queueFull').addEventListener('click', onTrackClick);
+  $('#libList').addEventListener('click', (e) => {
+    const row = e.target.closest('.track'); if (!row) return;
+    const item = S.lib.songs[Number(row.dataset.lib)];
+    if (!item) return;
+    S.queue.push(item);
+    renderQueue(); saveQueue();
+    playIndex(S.queue.length - 1);
+  });
+
+  $('#libSearch').addEventListener('input', (e) => {
+    clearTimeout(window.__libT);
+    window.__libT = setTimeout(() => { S.lib.query = e.target.value.trim(); loadLibrary(true); }, 280);
+  });
+  $('#libMore').addEventListener('click', () => loadLibrary(false));
+  $('#artistChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-artist]'); if (!b) return;
+    S.lib.query = b.dataset.artist; $('#libSearch').value = S.lib.query; loadLibrary(true);
+  });
+  $('#logRefresh').addEventListener('click', () => loadLog());
+  $('#logList').addEventListener('click', (e) => {
+    const row = e.target.closest('.track'); if (!row) return;
+    const item = S.history[Number(row.dataset.i)];
+    if (!item) return;
+    S.queue.push(item); playIndex(S.queue.length - 1);
+  });
+
+  $('#lyricsBtn').addEventListener('click', openLyrics);
+  $('#lyricsClose').addEventListener('click', () => { S.sheetOpen = false; $('#lyricsSheet').hidden = true; });
+  $('#lyricsSheet').addEventListener('click', (e) => { if (e.target.id === 'lyricsSheet') { S.sheetOpen = false; e.currentTarget.hidden = true; } });
+
+  $('#setSpeak').addEventListener('change', e => setSpeakState(e.target.checked));
+  $('#setAuto').addEventListener('change', e => { S.auto = e.target.checked; ls.set('auto', S.auto); });
+  $('#setVol').addEventListener('input', e => setVol(Number(e.target.value) / 100));
+  $('#setRefresh').addEventListener('click', async () => {
+    await Promise.all([loadStats(), loadHistory(), loadWeather()]);
+    toast('数据已刷新');
+  });
+
+  $$('[data-nav]').forEach(a => a.addEventListener('click', () => { if (S.view === 'now' && a.dataset.nav !== 'now') renderMini(); }));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input,textarea')) {
+      if (e.key === 'Escape') e.target.blur();
       return;
     }
-
-    try {
-      const streamUrl = `/api/stream/${song.id}`;
-      audio.pause();
-      audio.src = streamUrl;
-      audio.load();
-      audio.play().then(() => console.log('[play]', song.name)).catch(err => console.error('[play] fail:', err));
-      fetch('/api/played', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: song.id, name: song.name, artist: song.artist }),
-      });
-    } catch (err) { console.error('play error', err); }
-  }
-
-  function updateDisplay(song) {
-    songName.textContent = song.name || 'Standby';
-    artistName.textContent = song.artist || "Tim'Radio Broadcast";
-  }
-
-  function addToQueue(songs) {
-    queue.push(...songs);
-    renderQueue();
-    if (currentIndex === -1 && userHasInteracted && !ttsActive) {
-      playSong(0);
-    } else if (currentIndex === -1 && userHasInteracted && ttsActive) {
-      // TTS is playing, queue the first song to play after
-      currentIndex = 0;
-      updateDisplay(songs[0]);
-      pendingSongIndex = 0;
-    } else if (currentIndex === -1) {
-      // No user gesture yet — just show the first song info, don't play
-      updateDisplay(songs[0]);
-    }
-  }
-
-  async function addToQueueFromNames(names) {
-    for (const name of names) {
-      try {
-        const results = await fetch('/api/search', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ keyword: name }),
-        }).then(r => r.json());
-        if (results.length) addToQueue([results[0]]);
-      } catch {}
-    }
-  }
-
-  function showDJSay(text) {
-    djSay.textContent = text;
-    djSayWrap.style.display = 'block';
-    clearTimeout(djTimer);
-    djTimer = setTimeout(() => { djSayWrap.style.display = 'none'; }, 15000);
-  }
-
-  function renderQueue() {
-    if (queueCount) queueCount.textContent = queue.length + ' Tracks';
-    queueList.innerHTML = '';
-    queue.forEach((s, i) => {
-      const li = document.createElement('li');
-      if (i === currentIndex) li.classList.add('active');
-      li.innerHTML = `<span class="s-index">${i === currentIndex ? '>' : String(i + 1).padStart(2, '0')}</span>
-        <div class="s-info"><div class="s-name">${s.name}</div><div class="s-artist">${s.artist}</div></div>`;
-      li.addEventListener('click', () => { userHasInteracted = true; playSong(i); });
-      queueList.appendChild(li);
-    });
-  }
-
-  // ══════════════════════════════════════════
-  //  Chat
-  // ══════════════════════════════════════════
-  async function sendChat() {
-    const msg = chatInput.value.trim();
-    if (!msg) return;
-    userHasInteracted = true;
-    chatInput.value = '';
-    chatInput.disabled = true;
-    chatSend.style.opacity = '0.5';
-    try {
-      const data = await fetch('/api/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg }),
-      }).then(r => r.json());
-      if (data.say) showDJSay(data.say);
-      if (data.audio) playTTS(data.audio);
-      if (data.play?.length) addToQueueFromNames(data.play);
-    } catch (err) { console.error(err); }
-    finally {
-      chatInput.disabled = false;
-      chatSend.style.opacity = '1';
-      chatInput.focus();
-    }
-  }
-
-  chatSend.addEventListener('click', sendChat);
-  chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
-
-  // ══════════════════════════════════════════
-  //  Mood Tags
-  // ══════════════════════════════════════════
-  document.querySelectorAll('.mood-tag').forEach(tag => {
-    tag.addEventListener('click', () => {
-      document.querySelectorAll('.mood-tag').forEach(x => x.classList.remove('active'));
-      tag.classList.add('active');
-    });
+    if (e.code === 'Space') { e.preventDefault(); S.speakReady = true; togglePlay(); }
+    else if (e.key === 'ArrowRight') playNext();
+    else if (e.key === 'ArrowLeft') playPrev();
+    else if (e.key === '/') { e.preventDefault(); $('#askInput').focus(); }
+    else if (e.key === 'Escape') { if (S.sheetOpen) { S.sheetOpen = false; $('#lyricsSheet').hidden = true; } }
   });
+}
 
-  // ══════════════════════════════════════════
-  //  Navigation
-  // ══════════════════════════════════════════
-  document.querySelectorAll('.nav-item').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const v = btn.dataset.view;
-      document.getElementById('view-player').style.display  = v === 'player'  ? 'flex'  : 'none';
-      document.getElementById('view-queue').style.display   = v === 'queue'   ? 'block' : 'none';
-      document.getElementById('view-profile').style.display = v === 'profile' ? 'block' : 'none';
-      if (v === 'profile') loadProfileStats();
-    });
-  });
+function onTrackClick(e) {
+  const rm = e.target.closest('[data-act="rm"]');
+  const row = e.target.closest('.track');
+  if (!row) return;
+  const i = Number(row.dataset.i);
+  if (rm) {
+    e.stopPropagation();
+    if (i === S.idx) return;
+    S.queue.splice(i, 1);
+    if (i < S.idx) S.idx--;
+    renderQueue(); renderQueueFull(); saveQueue();
+    return;
+  }
+  if (Number.isInteger(i) && i >= 0) playIndex(i);
+}
 
-  async function loadProfileStats() {
-    try {
-      const [plays, libStats] = await Promise.all([
-        fetch('/api/taste').then(r => r.json()),
-        fetch('/api/library/stats').then(r => r.json()).catch(() => ({ total: 0, topArtists: [] })),
-      ]);
-      const el = (id) => document.getElementById(id);
-      el('stat-played').textContent = plays.length;
-      const uniqueArtists = new Set(plays.map(p => p.artist).filter(Boolean));
-      el('stat-artists').textContent = uniqueArtists.size;
-      el('stat-library').textContent = libStats.total || 0;
-    } catch {}
+/* ---------------- boot ---------------- */
+async function loadStats() {
+  try { S.stats = await api('/api/library/stats'); renderStats(); renderSettings(); renderQueue(); }
+  catch (e) { console.warn('stats', e.message); }
+}
+async function loadHistory() {
+  try {
+    const rows = await api('/api/history?limit=30');
+    S.history = (rows || []).map(r => ({ id: String(r.song_id), name: r.song_name, artist: r.artist, at: r.played_at, source: r.source }));
+    renderRecent();
+    ensureCovers(S.history);
+  } catch {}
+}
+async function loadNow() {
+  try {
+    const data = await api('/api/now');
+    if (data && data.status !== 'idle' && data.id) {
+      S.current = mapSong(data);
+      if (!S.queue.some(s => String(s.id) === String(S.current.id))) S.queue.unshift(S.current);
+      S.idx = S.queue.findIndex(s => String(s.id) === String(S.current.id));
+      renderNow();
+    }
+  } catch {}
+}
+
+async function boot() {
+  bind();
+  initVU();
+  route();
+  tickClock();
+  setInterval(tickClock, 15000);
+
+  // Restore the last queue (refreshing the page should not restart the show).
+  const saved = ls.get('queue', null);
+  if (saved && Array.isArray(saved.q) && Date.now() - (saved.t || 0) < 12 * 3600e3 && saved.q.length) {
+    S.queue = saved.q.filter(Boolean).map(mapSong).filter(s => s && s.id);
+    S.idx = clamp(Number(saved.i) ?? -1, -1, S.queue.length - 1);
+    S.current = S.queue[S.idx] || S.queue[0] || null;
+    if (!S.current) S.idx = -1;
   }
 
-  document.getElementById('btn-briefing').addEventListener('click', () => fetch('/api/briefing', { method: 'POST' }));
+  await Promise.all([loadNow(), loadStats(), loadHistory(), loadWeather()]);
+  if (!S.current && S.queue.length) { S.current = S.queue[0]; S.idx = 0; }
+  renderNow(); renderQueue(); renderQueueFull();
+  if (S.queue.length) ensureCovers([...S.queue, ...S.history]);
+  animateVU();
+  connectWS();
 
-  function fmt(sec) {
-    return `${Math.floor(sec / 60)}:${Math.floor(sec % 60).toString().padStart(2, '0')}`;
+  if (S.queue.length < 2) {
+    // First visit / only a restored current song: let the DJ tune in.
+    await fetchRecommend({ replace: true, autoplay: false, silent: true });
   }
+}
 
-  // Handle resize
-  window.addEventListener('resize', () => {
-    const nw = shell.offsetWidth;
-    const nh = shell.offsetHeight;
-    mc.width = nw * dpr; mc.height = nh * dpr;
-    mc.style.width = nw + 'px'; mc.style.height = nh + 'px';
-    ctx.scale(dpr, dpr);
-  });
-
-  // ── Weather ──
-  async function loadWeather() {
-    try {
-      const w = await fetch('/api/weather').then(r => r.json());
-      const badge = document.getElementById('weather-badge');
-      if (badge && w.temp !== undefined) {
-        badge.textContent = `${w.description} ${w.temp}°C`;
-      }
-    } catch {}
-  }
-  loadWeather();
-  setInterval(loadWeather, 30 * 60 * 1000); // refresh every 30 min
-
-  // On page load, auto-request first batch of recommendations
-  setTimeout(() => checkAutoRecommend(), 1500);
-
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+document.addEventListener('DOMContentLoaded', boot);
 })();

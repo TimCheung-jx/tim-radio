@@ -1,17 +1,13 @@
 #!/bin/bash
-# Quick start: launch both NCM server and main server
-
+set -e
 cd "$(dirname "$0")"
 
-# Clean up old processes
-lsof -ti:3000 | xargs kill -9 2>/dev/null
-lsof -ti:3001 | xargs kill -9 2>/dev/null
-sleep 1
+export PORT="${PORT:-3002}"
+export NCM_API_BASE="${NCM_API_BASE:-http://localhost:3001}"
 
-# Start NCM server
-node ncm-server/app.js &
-echo "NCM server starting..."
+(cd ncm-server && node app.js) &
+NCM_PID=$!
+trap 'kill $NCM_PID 2>/dev/null || true' EXIT
+
 sleep 2
-
-# Start main server
 node server.js

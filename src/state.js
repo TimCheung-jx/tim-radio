@@ -22,6 +22,17 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT
   );
+  CREATE TABLE IF NOT EXISTS library (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    song_id TEXT UNIQUE NOT NULL,
+    song_name TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT DEFAULT '',
+    album_id TEXT DEFAULT '',
+    duration TEXT DEFAULT '',
+    source TEXT DEFAULT 'ncm',
+    created_at INTEGER DEFAULT (unixepoch())
+  );
 `);
 
 // 消息历史（最近 20 条）
@@ -38,7 +49,7 @@ function addPlay(song) {
     .run(song.id, song.name, song.artist);
 }
 function getRecentPlays(limit = 20) {
-  return db.prepare('SELECT * FROM plays ORDER BY played_at DESC LIMIT ?').all(limit);
+  return db.prepare('SELECT * FROM plays ORDER BY played_at DESC, id DESC LIMIT ?').all(limit);
 }
 
 // 偏好 key-value
@@ -50,9 +61,15 @@ function setPref(key, value) {
   db.prepare('INSERT OR REPLACE INTO prefs (key, value) VALUES (?, ?)').run(key, JSON.stringify(value));
 }
 
-// 当前播放状态（内存中）
+// 当前播放状态（内存中，同时持久化到 prefs，重启后仍可恢复）
 let _nowPlaying = null;
-function setNowPlaying(song) { _nowPlaying = song; }
+try { _nowPlaying = getPref('now_playing') || null; } catch { _nowPlaying = null; }
+if (_nowPlaying) _nowPlaying = { ..._nowPlaying, playing: false };
+
+function setNowPlaying(song) {
+  _nowPlaying = song;
+  try { setPref('now_playing', { ...song, at: Date.now(), playing: true }); } catch {}
+}
 function getNowPlaying() { return _nowPlaying; }
 
 // ====== 本地曲库 ======
@@ -85,13 +102,16 @@ function getRandomFromLibrary(count = 10, excludeIds = []) {
 
 function getLibraryStats() {
   const total = db.prepare('SELECT COUNT(*) as c FROM library').get().c;
+  const artists = db.prepare('SELECT COUNT(DISTINCT artist) as c FROM library').get().c;
+  const albums = db.prepare("SELECT COUNT(DISTINCT album) as c FROM library WHERE album != ''").get().c;
+  const plays = db.prepare('SELECT COUNT(*) as c FROM plays').get().c;
   const topArtists = db.prepare(
     'SELECT artist, COUNT(*) as cnt FROM library GROUP BY artist ORDER BY cnt DESC LIMIT 30'
   ).all();
   const topAlbums = db.prepare(
-    'SELECT album, artist, COUNT(*) as cnt FROM library WHERE album != \'\' GROUP BY album ORDER BY cnt DESC LIMIT 20'
+    "SELECT album, artist, COUNT(*) as cnt FROM library WHERE album != '' GROUP BY album ORDER BY cnt DESC LIMIT 20"
   ).all();
-  return { total, topArtists, topAlbums };
+  return { total, artists, albums, plays, topArtists, topAlbums };
 }
 
 module.exports = {
