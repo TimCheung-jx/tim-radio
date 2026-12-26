@@ -1,5 +1,7 @@
 # Tender Night Radio · Signal 2.0
 
+[中文](README.md) · [English](README.en.md)
+
 > 一间只属于你的私人电台。FM 108.0，全天候广播。
 
 Tender Night Radio 是一个由 AI 担任 DJ 的私人音乐电台：它读你的作息、天气和曲库，挑歌、串场、讲歌背后的故事，并把每一次播出记成一张可以翻回去看的节目单。
