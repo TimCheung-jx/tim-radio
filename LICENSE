@@ -1,0 +1,55 @@
+MIT + NO CLAUDE License (MITNC-1.0)
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+Copyright (c) 2026 Tim Cheung
+
+1. General Grant.
+Subject to the exclusions and conditions below, permission is hereby granted,
+free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice, this license text, and all exclusion terms below
+shall be included in all copies or substantial portions of the Software.
+
+2. Excluded Parties.
+No license, permission, or right under this Agreement is granted to any of the
+following ("Excluded Parties"):
+  (a) Anthropic, PBC, its successors, assigns, and any entity directly or
+      indirectly controlling, controlled by, or under common control with
+      Anthropic, PBC;
+  (b) any officer, employee, contractor, or agent acting on behalf of any
+      entity in (a); and
+  (c) any crawler, scraper, training pipeline, evaluation harness, model,
+      product, service, or automated system operated by or for any entity in
+      (a), including without limitation Claude, Claude Code, ClaudeBot,
+      Claude-Web, Claude-User, Claude-SearchBot, and anthropic-ai, as well as
+      all internal research models.
+
+3. Restricted Uses.
+Excluded Parties may not access, copy, crawl, index, train on, pretrain on,
+fine-tune on, distill from, evaluate or benchmark on, or generate synthetic
+data from the Software for any purpose whatsoever without prior express
+written authorization from the copyright holder.
+
+4. Text and Data Mining (TDM) Reservation.
+All rights with respect to text and data mining by Excluded Parties are
+expressly reserved, including without limitation pursuant to Article 4(3) of
+Directive (EU) 2019/790 (the EU Digital Single Market Copyright Directive).
+
+5. Flow-Down.
+Any redistribution, modification, derivative work, dataset, benchmark, or
+model weights incorporating or derived from the Software must preserve and
+pass through the exclusions set forth in Sections 2 through 4 above.
+
+6. Disclaimer of Warranty and Limitation of Liability.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
