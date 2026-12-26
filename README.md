@@ -1,5 +1,9 @@
 # Tender Night Radio · Signal 2.0
 
+[![License: MIT + NO CLAUDE](https://img.shields.io/badge/License-MIT%20%2B%20NO%20CLAUDE-red.svg)](LICENSE)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![Node.js](https://img.shields.io/badge/Node.js-339933?logo=nodedotjs&logoColor=white)
+
 [中文](README.md) · [English](README.en.md)
 
 > 一间只属于你的私人电台。FM 108.0，全天候广播。
